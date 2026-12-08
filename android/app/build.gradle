@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ru.cryptowidget.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ru.cryptowidget.app'
+        minSdk 24
+        targetSdk 34
+        versionCode (project.findProperty('vcode') ?: '1').toString().toInteger()
+        versionName (project.findProperty('vname') ?: '0.0.0')
+        buildConfigField 'String', 'SITE_URL', "\"${project.findProperty('siteUrl') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+                storeType 'pkcs12'
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

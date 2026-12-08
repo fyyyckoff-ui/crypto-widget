@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:singleLine="true"
+        android:text="₿ CRYPTO"
+        android:textColor="#18E0FF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:typeface="monospace" />
+
+    <TextView android:id="@+id/r0" style="@style/Row" />
+    <TextView android:id="@+id/r1" style="@style/Row" />
+    <TextView android:id="@+id/r2" style="@style/Row" />
+    <TextView android:id="@+id/r3" style="@style/Row" />
+    <TextView android:id="@+id/r4" style="@style/Row" />
+    <TextView android:id="@+id/r5" style="@style/Row" />
+
+    <TextView
+        android:id="@+id/foot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:singleLine="true"
+        android:textColor="#AAB6D3"
+        android:textSize="10sp" />
+</LinearLayout>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0e1a">
+<title>Crypto Widget — скачать</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; background:#0a0e1a; color:#e8ecf7; font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:28px; margin:0 0 4px; } h1 span { color:#00ff55; }
+  .sub { color:#aab6d3; margin:0 0 26px; }
+  .card { background:#121a30; border:1px solid #223055; border-radius:14px; padding:18px; margin:0 0 16px; }
+  .card h2 { margin:0 0 6px; font-size:19px; }
+  .btn { display:inline-block; background:#00ff55; color:#06210f; font-weight:700; text-decoration:none; padding:11px 18px; border-radius:10px; margin:10px 0 6px; }
+  .btn.alt { background:#223055; color:#e8ecf7; }
+  .small { color:#aab6d3; font-size:14px; } ol { margin:8px 0 0 20px; padding:0; } li { margin:3px 0; }
+  a { color:#7fd0ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Crypto <span>Widget</span></h1>
+  <p class="sub">Курсы криптовалют и индекс страха и жадности — на компьютере и на телефоне. Версия __VERSION__.</p>
+
+  <section class="card">
+    <h2>Windows</h2>
+    <div class="small">Программа-виджет: окно или тонкая полоса поверх экрана.</div>
+    <a class="btn" href="https://github.com/__REPO__/releases/latest/download/CryptoWidget.exe">Скачать CryptoWidget.exe</a>
+    <div class="small">Если Windows пишет «Система Windows защитила ваш компьютер» — нажмите «Подробнее» → «Выполнить в любом случае». Программа не подписана платным сертификатом, поэтому предупреждение появляется у всех новых программ.</div>
+  </section>
+
+  <!--ANDROID--><section class="card">
+    <h2>Android</h2>
+    <div class="small">Приложение с виджетом для рабочего стола.</div>
+    <a class="btn" href="https://github.com/__REPO__/releases/latest/download/CryptoWidget.apk">Скачать CryptoWidget.apk</a>
+    <ol class="small">
+      <li>Откройте скачанный файл.</li>
+      <li>Разрешите установку из этого источника, если телефон спросит.</li>
+      <li>Чтобы добавить виджет: долгое нажатие на рабочем столе → «Виджеты» → Crypto Widget.</li>
+    </ol>
+    <div class="small">Виджет на рабочем столе обновляется примерно раз в 30 минут (ограничение Android); нажмите на его заголовок — обновится сразу. Внутри приложения цены идут в реальном времени.</div>
+  </section><!--/ANDROID-->
+
+  <section class="card">
+    <h2>Телефон без установки</h2>
+    <div class="small">Откройте в браузере телефона и добавьте на главный экран.</div>
+    <a class="btn alt" href="./">Открыть веб-версию</a>
+  </section>
+
+  <p class="small"><a href="privacy.html">Политика конфиденциальности</a></p>
+</main>
+</body>
+</html>

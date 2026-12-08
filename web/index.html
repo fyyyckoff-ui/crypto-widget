@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Crypto Widget</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="banner" hidden>
+  <span id="banner-text"></span>
+  <button id="banner-btn">Обновить</button>
+  <button id="banner-x" aria-label="Закрыть">✕</button>
+</div>
+
+<header>
+  <div class="brand">₿ <span>CRYPTO</span></div>
+  <div id="fng" class="fng">F&amp;G —</div>
+  <div class="spacer"></div>
+  <span id="dot" class="dot" title="состояние связи"></span>
+  <button id="btn-heart" class="ico" hidden aria-label="Поддержать">♥</button>
+  <button id="btn-set" class="ico" aria-label="Настройки">⚙</button>
+</header>
+
+<main id="list"></main>
+<div id="note"></div>
+
+<div id="sheet" hidden>
+  <div class="panel">
+    <div class="panel-head"><b>Настройки</b><button id="sheet-x" class="ico">✕</button></div>
+
+    <h3>Монеты</h3>
+    <div id="chips"></div>
+    <form id="add-form">
+      <input id="add-input" placeholder="тикер или пара: sol, xrp/btc" autocapitalize="off" autocomplete="off" enterkeyhint="done">
+      <button>Добавить</button>
+    </form>
+    <div id="add-msg" class="muted"></div>
+
+    <h3>Вид</h3>
+    <label class="row">Показывать
+      <select id="view"><option value="cards">Карточки</option><option value="strip">Плоская полоса</option></select>
+    </label>
+    <label class="row">Обновлять каждые
+      <select id="interval"><option value="1">1 сек</option><option value="2">2 сек</option><option value="5">5 сек</option><option value="15">15 сек</option><option value="60">1 мин</option></select>
+    </label>
+    <label class="row"><span>Индекс страха и жадности</span><input type="checkbox" id="fng-on"></label>
+
+    <h3>Приложение</h3>
+    <div class="row"><span>Версия <b id="ver"></b></span><button id="btn-check">Проверить обновления</button></div>
+    <div id="check-msg" class="muted"></div>
+
+    <div id="links">
+      <button id="btn-contact" hidden>💬 Написать автору</button>
+      <div id="donate" hidden></div>
+    </div>
+    <div class="muted small"><a href="privacy.html" style="color:#18e0ff">Политика конфиденциальности</a></div>
+    <div class="muted small pwa-hint">Чтобы добавить на главный экран: меню Chrome ⋮ → «Установить приложение» (или «Добавить на гл. экран»).</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
