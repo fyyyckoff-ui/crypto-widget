@@ -84,7 +84,8 @@ def main():
                 if name.endswith((".html", ".js", ".json", ".webmanifest", ".css")):
                     text = open(src, encoding="utf-8").read()
                     if name == "download.html" and not android:
-                        text = re.sub(r"<!--ANDROID-->.*?<!--/ANDROID-->", "", text, flags=re.S).replace("__VERSION__", version).replace("__BUILD__", build).replace("__REPO__", repo)
+                        text = re.sub(r"<!--ANDROID-->.*?<!--/ANDROID-->", "", text, flags=re.S)
+                    text = text.replace("__VERSION__", version).replace("__BUILD__", build).replace("__REPO__", repo)
                     open(dst, "w", encoding="utf-8").write(text)
                 else:
                     shutil.copy(src, dst)
