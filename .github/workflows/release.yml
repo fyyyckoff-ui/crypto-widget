@@ -1,3 +1,5 @@
+# Собирает CryptoWidget.exe (Windows) и CryptoWidget.apk (Android) и кладёт их в Release.
+# Запускается, когда вы создаёте Release на GitHub (или вручную: Actions -> Release -> Run workflow).
 name: Release
 
 on:
@@ -6,11 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Тег релиза (например v2.6.0)"
+        description: "Тег релиза, в который положить файлы (например v2.6.0)"
         required: true
 
 permissions:
   contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
 
 jobs:
   exe:
@@ -22,9 +27,84 @@ jobs:
           python-version: "3.12"
       - run: pip install pyinstaller
       - run: pyinstaller --onefile --noconsole --name CryptoWidget crypto_widget.py
-      - name: Загрузить exe в Release
-        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: dist/CryptoWidget.exe
+
+  apk:
+    if: ${{ vars.BUILD_APK == 'true' }}   # включите, когда будете готовы собирать Android (Settings -> Variables)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Проверка ключа подписи
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::error::Не заданы секреты ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Запустите make_keystore.py и добавьте их (см. ИНСТРУКЦИЯ.txt)."
+            exit 1
+          fi
+
+      - name: Адрес сайта
+        id: site
+        env:
+          SITE_VAR: ${{ vars.SITE_URL }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          NAME="${GITHUB_REPOSITORY##*/}"
+          URL="${SITE_VAR:-https://${OWNER,,}.github.io/${NAME}}"
+          echo "url=${URL%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Подготовить веб-часть приложения
+        run: |
+          SITE="${{ steps.site.outputs.url }}"
+          CW_OUT="$RUNNER_TEMP/site" python make_release.py --android "$SITE" "" "$GITHUB_REPOSITORY"
+          mkdir -p android/app/src/main/assets
+          rsync -a --exclude crypto_widget.py --exclude version.json --exclude download.html "$RUNNER_TEMP/site/" android/app/src/main/assets/
+          echo "VERSION=$(python -c "import ast;print([ast.literal_eval(n.value) for n in ast.parse(open('crypto_widget.py',encoding='utf-8').read()).body if isinstance(n,ast.Assign) and n.targets[0].id=='VERSION'][0])")" >> "$GITHUB_ENV"
+
+      - name: Ключ подписи
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+
+      - name: Сборка APK
+        run: gradle -p android assembleRelease -PsiteUrl="${{ steps.site.outputs.url }}/" -Pvname="$VERSION" -Pvcode=${{ github.run_number }}
+
+      - run: cp android/app/build/outputs/apk/release/*.apk CryptoWidget.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: CryptoWidget.apk
+
+  publish:
+    needs: [exe, apk]
+    if: ${{ !cancelled() && needs.exe.result == 'success' && needs.apk.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Загрузить файлы в Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
-        run: gh release upload "$TAG" dist/CryptoWidget.exe --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" out/CryptoWidget.* --clobber --repo "$GITHUB_REPOSITORY"
