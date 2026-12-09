@@ -254,6 +254,34 @@ if (typeof window !== "undefined") {
   $("sheet").onclick = (e) => { if (e.target.id === "sheet") $("sheet").hidden = true; };
   $("btn-heart").onclick = () => { $("sheet").hidden = false; $("links").scrollIntoView({ behavior: "smooth" }); };
 
+  // ----- плавающее окно (только в приложении Android)
+  const hasOverlay = !!(BRIDGE && BRIDGE.overlayState);
+  function ovState() { try { return JSON.parse(bridgeCall("overlayState")); } catch (e) { return null; } }
+  function ovSync() {
+    const st = ovState(); if (!st) return;
+    $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs").value = st.fs;
+    $("ov-mode").value = st.mode; $("ov-every").value = String(st.every);
+    $("ov-msg").textContent = st.can ? "" : "Нужно разрешение «Поверх других приложений».";
+  }
+  function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs").value), Number($("ov-every").value), $("ov-mode").value); }
+  if (hasOverlay) {
+    $("ov").hidden = false;
+    ovSync();
+    $("ov-on").onchange = (e) => {
+      ovApply();
+      const r = bridgeCall("overlayToggle", e.target.checked);
+      if (r === "perm") {
+        e.target.checked = false;
+        $("ov-msg").textContent = "Откроется экран настроек: включите «Разрешить отображение поверх других приложений» для Crypto Widget и вернитесь сюда.";
+        bridgeCall("overlayPermission");
+      }
+    };
+    ["ov-alpha", "ov-fs"].forEach((id) => { $(id).oninput = ovApply; });
+    ["ov-mode", "ov-every"].forEach((id) => { $(id).onchange = ovApply; });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) ovSync(); });
+    $("btn-set").addEventListener("click", ovSync);
+  }
+
   // ----- связь, пожертвования, версия
   function renderLinks() {
     const has = !!(links.contact || links.donate_url || (links.donate && links.donate.length));

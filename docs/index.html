@@ -51,6 +51,21 @@
     </label>
     <label class="row"><span>Индекс страха и жадности</span><input type="checkbox" id="fng-on"></label>
 
+    <div id="ov" hidden>
+      <h3>Плавающее окно</h3>
+      <div class="muted small">Окно поверх других приложений: двигайте пальцем, тяните за уголок ◢ — размер, двойное касание — полоска и обратно, долгое нажатие — открыть приложение.</div>
+      <label class="row"><span>Включить окно</span><input type="checkbox" id="ov-on"></label>
+      <div id="ov-msg" class="muted"></div>
+      <label class="row">Прозрачность фона <input type="range" id="ov-alpha" min="0" max="100" step="5"></label>
+      <label class="row">Размер текста <input type="range" id="ov-fs" min="9" max="28" step="1"></label>
+      <label class="row">Вид
+        <select id="ov-mode"><option value="window">Окно</option><option value="strip">Полоска</option></select>
+      </label>
+      <label class="row">Обновлять каждые
+        <select id="ov-every"><option value="2">2 сек</option><option value="3">3 сек</option><option value="5">5 сек</option><option value="15">15 сек</option><option value="60">1 мин</option></select>
+      </label>
+    </div>
+
     <h3>Приложение</h3>
     <div class="row"><span>Версия <b id="ver"></b></span><button id="btn-check">Проверить обновления</button></div>
     <div id="check-msg" class="muted"></div>
