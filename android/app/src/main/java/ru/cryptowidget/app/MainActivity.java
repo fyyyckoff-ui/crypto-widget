@@ -102,7 +102,8 @@ public class MainActivity extends Activity {
         public String overlayState() {
             SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
             return "{\"can\":" + canDraw() + ",\"on\":" + (p.getBoolean("ov_on", false) && OverlayService.running)
-                    + ",\"alpha\":" + p.getInt("ov_alpha", 70) + ",\"fs\":" + p.getInt("ov_fs", 14)
+                    + ",\"alpha\":" + p.getInt("ov_alpha", 70) + ",\"fsWin\":" + p.getInt("ov_fs_win", p.getInt("ov_fs", 14))
+                    + ",\"fsStrip\":" + p.getInt("ov_fs_strip", Math.max(8, p.getInt("ov_fs", 14) - 2))
                     + ",\"every\":" + p.getInt("ov_every", 3) + ",\"mode\":\"" + p.getString("ov_mode", "window") + "\"}";
         }
 
@@ -147,12 +148,13 @@ public class MainActivity extends Activity {
             return "ok";
         }
 
-        /** Сохраняет вид плавающего окна: alpha 0-100, fs 8-30, every секунд, mode window|strip. */
+        /** Сохраняет вид плавающего окна: alpha 0-100, fsWin и fsStrip 8-40, every секунд, mode window|strip. */
         @JavascriptInterface
-        public void overlaySet(int alpha, int fs, int every, String mode) {
+        public void overlaySet(int alpha, int fsWin, int fsStrip, int every, String mode) {
             SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
             p.edit().putInt("ov_alpha", Math.max(0, Math.min(100, alpha)))
-                    .putInt("ov_fs", Math.max(8, Math.min(30, fs)))
+                    .putInt("ov_fs_win", Math.max(8, Math.min(40, fsWin)))
+                    .putInt("ov_fs_strip", Math.max(8, Math.min(40, fsStrip)))
                     .putInt("ov_every", Math.max(2, Math.min(60, every)))
                     .putString("ov_mode", "strip".equals(mode) ? "strip" : "window").apply();
             if (OverlayService.running) {

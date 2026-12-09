@@ -53,11 +53,12 @@
 
     <div id="ov" hidden>
       <h3>Плавающее окно</h3>
-      <div class="muted small">Окно поверх других приложений: двигайте пальцем, тяните за уголок ◢ — размер, двойное касание — полоска и обратно, долгое нажатие — открыть приложение.</div>
+      <div class="muted small">Окно поверх других приложений: двигайте пальцем. Окно: тяните за уголок ◢ — размер окна и курсов вместе. Полоска: нижняя планка ▬ тянет высоту и размер курсов, правый край ⋮ — ширину; что не влезло, скрывается. Двойное касание — окно/полоска, долгое — открыть приложение.</div>
       <label class="row"><span>Включить окно</span><input type="checkbox" id="ov-on"></label>
       <div id="ov-msg" class="muted"></div>
       <label class="row">Прозрачность фона <input type="range" id="ov-alpha" min="0" max="100" step="5"></label>
-      <label class="row">Размер текста <input type="range" id="ov-fs" min="9" max="28" step="1"></label>
+      <label class="row">Размер текста в окне <input type="range" id="ov-fs-win" min="8" max="40" step="1"></label>
+      <label class="row">Размер текста в полоске <input type="range" id="ov-fs-strip" min="8" max="40" step="1"></label>
       <label class="row">Вид
         <select id="ov-mode"><option value="window">Окно</option><option value="strip">Полоска</option></select>
       </label>

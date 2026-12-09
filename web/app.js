@@ -259,11 +259,11 @@ if (typeof window !== "undefined") {
   function ovState() { try { return JSON.parse(bridgeCall("overlayState")); } catch (e) { return null; } }
   function ovSync() {
     const st = ovState(); if (!st) return;
-    $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs").value = st.fs;
+    $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs-win").value = st.fsWin; $("ov-fs-strip").value = st.fsStrip;
     $("ov-mode").value = st.mode; $("ov-every").value = String(st.every);
     $("ov-msg").textContent = st.can ? "" : "Нужно разрешение «Поверх других приложений».";
   }
-  function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs").value), Number($("ov-every").value), $("ov-mode").value); }
+  function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs-win").value), Number($("ov-fs-strip").value), Number($("ov-every").value), $("ov-mode").value); }
   if (hasOverlay) {
     $("ov").hidden = false;
     ovSync();
@@ -276,7 +276,7 @@ if (typeof window !== "undefined") {
         bridgeCall("overlayPermission");
       }
     };
-    ["ov-alpha", "ov-fs"].forEach((id) => { $(id).oninput = ovApply; });
+    ["ov-alpha", "ov-fs-win", "ov-fs-strip"].forEach((id) => { $(id).oninput = ovApply; });
     ["ov-mode", "ov-every"].forEach((id) => { $(id).onchange = ovApply; });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ovSync(); });
     $("btn-set").addEventListener("click", ovSync);
