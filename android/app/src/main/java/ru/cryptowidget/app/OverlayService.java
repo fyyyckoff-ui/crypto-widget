@@ -238,10 +238,14 @@ public class OverlayService extends Service {
         int x;
         int y;
         if (stripMode) {
-            w = prefs.getInt("ov_sw", Math.min(screenW(), dp(360)));
+            w = prefs.getInt("ov_sw", screenW() * 8 / 10);
             h = ViewGroup.LayoutParams.WRAP_CONTENT;
-            x = prefs.getInt("ov_sx", 0);
-            y = prefs.getInt("ov_sy", dp(24));
+            x = prefs.getInt("ov_sx", screenW() / 10);
+            y = prefs.getInt("ov_sy", dp(60));
+            if (w > screenW() * 9 / 10) {   // на всю ширину полоску не двигать и не тянуть: сужаем и ставим по центру
+                w = screenW() * 8 / 10;
+                x = (screenW() - w) / 2;
+            }
         } else {
             w = prefs.getInt("ov_w", dp(250));
             h = prefs.getInt("ov_h", dp(190));
@@ -262,7 +266,7 @@ public class OverlayService extends Service {
             strip.setTextColor(0xFFFFFFFF);
             strip.setSingleLine(true);
             strip.setEllipsize(null);
-            strip.setPadding(dp(8), dp(3), dp(26), dp(3));
+            strip.setPadding(dp(8), dp(4), dp(40), dp(4));
             root.addView(strip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             head = null;
         } else {
@@ -308,7 +312,7 @@ public class OverlayService extends Service {
             strip = null;
         }
 
-        root.addView(handle(), new FrameLayout.LayoutParams(dp(28), dp(28), stripMode ? (Gravity.END | Gravity.CENTER_VERTICAL) : (Gravity.END | Gravity.BOTTOM)));
+        root.addView(handle(), new FrameLayout.LayoutParams(dp(40), stripMode ? ViewGroup.LayoutParams.MATCH_PARENT : dp(40), stripMode ? (Gravity.END | Gravity.CENTER_VERTICAL) : (Gravity.END | Gravity.BOTTOM)));
         installGestures();
         try {
             wm.addView(root, lp);
@@ -377,7 +381,7 @@ public class OverlayService extends Service {
                         h0 = lp.height;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        lp.width = Math.max(dp(110), Math.min(screenW(), w0 + Math.round(e.getRawX() - x0)));
+                        lp.width = Math.max(dp(90), Math.min(screenW() - lp.x, w0 + Math.round(e.getRawX() - x0)));
                         if (!stripMode) {
                             lp.height = Math.max(dp(80), Math.min(screenH(), h0 + Math.round(e.getRawY() - y0)));
                         }
@@ -461,32 +465,54 @@ public class OverlayService extends Service {
         return sb;
     }
 
+    private static final float MIN_FS = 7f;
+
+    private float measure(TextPaint p, CharSequence c, float scale) {
+        return p.measureText(c.toString()) * scale;
+    }
+
     private void render() {
         if (root == null || lp == null) {
             return;
         }
         List<String> keys = PriceWidget.coins(this, MAX_ROWS);
+        float fsUser = Math.max(8, Math.min(30, prefs.getInt("ov_fs", 14)));
         if (stripMode && strip != null) {
             TextPaint p = strip.getPaint();
-            float avail = lp.width - dp(8) - dp(26);
-            float used = 0;
-            SpannableStringBuilder sb = new SpannableStringBuilder();
+            float avail = lp.width - dp(8) - dp(40);
             List<CharSequence> parts = new ArrayList<>();
+            List<Float> scales = new ArrayList<>();
             if (fng >= 0) {
                 parts.add(fngSpan(1.3f));
+                scales.add(1.3f);
             }
             for (String k : keys) {
                 parts.add(item(k, data.get(Market.pairSymbol(k)), false));
+                scales.add(1f);
             }
-            for (CharSequence part : parts) {
-                float w = p.measureText(part.toString()) + p.measureText("   ");
-                if (used + w > avail && sb.length() > 0) {
+            float fs = fsUser;
+            while (true) {   // уменьшаем текст, пока все монеты не влезут (но не мельче минимума)
+                strip.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs);
+                float total = 0;
+                for (int i = 0; i < parts.size(); i++) {
+                    total += measure(p, parts.get(i), scales.get(i)) + measure(p, "   ", 1f);
+                }
+                if (total <= avail || fs <= MIN_FS) {
                     break;
+                }
+                fs -= 0.5f;
+            }
+            SpannableStringBuilder sb = new SpannableStringBuilder();
+            float used = 0;
+            for (int i = 0; i < parts.size(); i++) {
+                float w = measure(p, parts.get(i), scales.get(i)) + measure(p, "   ", 1f);
+                if (used + w > avail && sb.length() > 0) {
+                    break;   // что не влезло даже в самом мелком тексте, скрываем
                 }
                 if (sb.length() > 0) {
                     sb.append("   ");
                 }
-                sb.append(part);
+                sb.append(parts.get(i));
                 used += w;
             }
             strip.setText(sb);
@@ -501,7 +527,27 @@ public class OverlayService extends Service {
                 h.setSpan(new ForegroundColorSpan(0xFFFFAA33), s, h.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             head.setText(h);
-            int rowH = Math.round(rows.get(0).getPaint().getFontSpacing()) + dp(1);
+            TextPaint p = rows.get(0).getPaint();
+            float avail = lp.width - dp(16);
+            float fs = fsUser;
+            int shown = Math.min(keys.size(), rows.size());
+            while (true) {   // подгоняем размер под ширину и высоту окна
+                for (TextView t : rows) {
+                    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs);
+                }
+                head.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs + 2);
+                float widest = 0;
+                for (int i = 0; i < shown; i++) {
+                    widest = Math.max(widest, measure(p, item(keys.get(i), data.get(Market.pairSymbol(keys.get(i))), true), 1f));
+                }
+                int rowH = Math.round(p.getFontSpacing()) + dp(1);
+                int need = dp(46) + dp(8) + rowH * shown;
+                if ((widest <= avail && need <= lp.height) || fs <= MIN_FS) {
+                    break;
+                }
+                fs -= 0.5f;
+            }
+            int rowH = Math.round(p.getFontSpacing()) + dp(1);
             int fit = Math.max(1, (lp.height - dp(46) - dp(8)) / Math.max(1, rowH));
             for (int i = 0; i < rows.size(); i++) {
                 TextView t = rows.get(i);

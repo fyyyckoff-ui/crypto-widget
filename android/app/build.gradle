@@ -11,7 +11,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode = (project.findProperty('vcode') ?: '1').toString().toInteger()
-        versionName = (project.findProperty('vname') ?: '0.0.0')
+        versionName = (project.findProperty('vname') ?: '0.0.0').toString()
         buildConfigField 'String', 'SITE_URL', "\"${project.findProperty('siteUrl') ?: ''}\""
     }
 
