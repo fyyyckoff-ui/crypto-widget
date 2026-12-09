@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "__VERSION__";
+const VERSION = "2.6.0";
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const DEFAULT_COINS = ["BTC", "ETH", "XRP", "SOL"];
 const MAX_COINS = 15;
