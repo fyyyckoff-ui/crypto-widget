@@ -2,9 +2,13 @@
   "version": "2.6.0",
   "url": "https://fyyyckoff-ui.github.io/crypto-widget/crypto_widget.py",
   "sha256": "51c93039c61b9b47bd1b99377b7ce1c47052b1af09fe5bcae140a830fc3bd412",
-  "notes": "Контакт автора",
+  "notes": "Плавающее окно для Android",
   "site": "https://fyyyckoff-ui.github.io/crypto-widget/download.html",
   "contact": "https://t.me/weltnem",
   "donate_url": "",
-  "donate": []
+  "donate": [],
+  "android": {
+    "version": "2.6.0",
+    "url": "https://github.com/fyyyckoff-ui/crypto-widget/releases/latest/download/CryptoWidget.apk"
+  }
 }
