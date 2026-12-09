@@ -32,7 +32,7 @@ from tkinter import colorchooser, messagebox
 # ----- настройки автора (заполните один раз; их можно менять и удалённо через version.json) -----
 VERSION = "2.6.0"
 UPDATE_URL = "https://fyyyckoff-ui.github.io/crypto-widget/version.json"      # ссылка на version.json, например https://ВАШ-ЛОГИН.github.io/crypto-widget/version.json
-CONTACT_URL = ""     # как с вами связаться, например https://t.me/ваш_ник
+CONTACT_URL = "https://t.me/weltnem"     # как с вами связаться, например https://t.me/ваш_ник
 DONATE_URL = ""      # страница пожертвований (необязательно)
 DONATE = []          # адреса для пожертвований: [("USDT TRC20", "T..."), ("XRP", "r...")]
 UPDATE_EVERY = 6 * 3600   # как часто проверять обновления, секунд

@@ -5,8 +5,11 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -66,6 +69,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean canDraw() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+    }
+
     private void openExternal(String url) {
         if (!(url.startsWith("https://") || url.startsWith("http://") || url.startsWith("tg://"))) {
             return;
@@ -88,6 +95,69 @@ public class MainActivity extends Activity {
         public void saveCoins(String csv) {
             getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("coins", csv).apply();
             PriceWidget.refreshInBackground(getApplicationContext());
+        }
+
+        /** Состояние плавающего окна в виде JSON для настроек в веб-части. */
+        @JavascriptInterface
+        public String overlayState() {
+            SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
+            return "{\"can\":" + canDraw() + ",\"on\":" + (p.getBoolean("ov_on", false) && OverlayService.running)
+                    + ",\"alpha\":" + p.getInt("ov_alpha", 70) + ",\"fs\":" + p.getInt("ov_fs", 14)
+                    + ",\"every\":" + p.getInt("ov_every", 3) + ",\"mode\":\"" + p.getString("ov_mode", "window") + "\"}";
+        }
+
+        /** Открывает системный экран «Поверх других приложений». */
+        @JavascriptInterface
+        public void overlayPermission() {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) {
+                // экран настроек недоступен
+            }
+        }
+
+        /** Включает или выключает плавающее окно. Возвращает "ok" или "perm", если не дано разрешение. */
+        @JavascriptInterface
+        public String overlayToggle(boolean on) {
+            SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
+            if (on && !canDraw()) {
+                return "perm";
+            }
+            p.edit().putBoolean("ov_on", on).apply();
+            Intent i = new Intent(MainActivity.this, OverlayService.class);
+            if (on) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+                        }
+                    });
+                }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    startForegroundService(i);
+                } else {
+                    startService(i);
+                }
+            } else {
+                stopService(i);
+            }
+            return "ok";
+        }
+
+        /** Сохраняет вид плавающего окна: alpha 0-100, fs 8-30, every секунд, mode window|strip. */
+        @JavascriptInterface
+        public void overlaySet(int alpha, int fs, int every, String mode) {
+            SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
+            p.edit().putInt("ov_alpha", Math.max(0, Math.min(100, alpha)))
+                    .putInt("ov_fs", Math.max(8, Math.min(30, fs)))
+                    .putInt("ov_every", Math.max(2, Math.min(60, every)))
+                    .putString("ov_mode", "strip".equals(mode) ? "strip" : "window").apply();
+            if (OverlayService.running) {
+                startService(new Intent(MainActivity.this, OverlayService.class).setAction(OverlayService.ACTION_APPLY));
+            }
         }
 
         @JavascriptInterface

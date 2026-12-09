@@ -67,11 +67,15 @@ public class PriceWidget extends AppWidgetProvider {
     }
 
     static List<String> coins(Context ctx) {
+        return coins(ctx, ROWS.length);
+    }
+
+    static List<String> coins(Context ctx, int max) {
         String csv = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("coins", "BTC,ETH,XRP,SOL");
         List<String> out = new ArrayList<>();
         for (String s : csv.split(",")) {
             s = s.trim();
-            if (!s.isEmpty() && out.size() < ROWS.length) {
+            if (!s.isEmpty() && out.size() < max) {
                 out.add(s);
             }
         }

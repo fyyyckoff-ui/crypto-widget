@@ -1,0 +1,527 @@
+package ru.cryptowidget.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Spannable;
+import android.text.SpannableStringBuilder;
+import android.text.TextPaint;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Плавающее окно поверх других приложений: можно двигать пальцем, менять размер за уголок,
+ * делать прозрачным и превращать в тонкую полосу (двойное касание). Долгое нажатие открывает приложение.
+ */
+public class OverlayService extends Service {
+    static final String ACTION_APPLY = "ru.cryptowidget.app.OV_APPLY";
+    static final String ACTION_STOP = "ru.cryptowidget.app.OV_STOP";
+    private static final String CHANNEL = "overlay";
+    private static final int MAX_ROWS = 15;
+    static volatile boolean running;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private WindowManager wm;
+    private SharedPreferences prefs;
+    private FrameLayout root;
+    private WindowManager.LayoutParams lp;
+    private TextView head;
+    private TextView strip;
+    private final List<TextView> rows = new ArrayList<>();
+    private boolean stripMode;
+    private boolean started;
+    private boolean busy;
+    private boolean destroyed;
+    private boolean online = true;
+    private int fng = -1;
+    private long fngAt;
+    private Map<String, double[]> data = new LinkedHashMap<>();
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = getSharedPreferences(PriceWidget.PREFS, MODE_PRIVATE);
+        running = true;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        goForeground();   // система требует вызвать это сразу после запуска службы
+        if (ACTION_STOP.equals(action) || !canDraw()) {
+            prefs.edit().putBoolean("ov_on", false).apply();
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        buildView();
+        if (!started) {
+            started = true;
+            ui.post(tick);
+        } else {
+            render();
+        }
+        return START_STICKY;
+    }
+
+    private boolean canDraw() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+    }
+
+    private void goForeground() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        Notification.Builder b;
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Плавающее окно", NotificationManager.IMPORTANCE_LOW));
+            b = new Notification.Builder(this, CHANNEL);
+        } else {
+            b = new Notification.Builder(this);
+        }
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent stop = new Intent(this, OverlayService.class).setAction(ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(this, 2, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Crypto Widget")
+                .setContentText("Плавающее окно включено. Нажмите, чтобы открыть настройки.")
+                .setContentIntent(open)
+                .setOngoing(true);
+        if (Build.VERSION.SDK_INT >= 23) {
+            b.addAction(new Notification.Action.Builder(null, "Выключить", stopPi).build());
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(1, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(1, b.build());
+        }
+    }
+
+    // ---------- обновление данных ----------
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed) {
+                return;
+            }
+            fetch();
+            ui.postDelayed(this, Math.max(2, prefs.getInt("ov_every", 3)) * 1000L);
+        }
+    };
+
+    private void fetch() {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        final List<String> keys = PriceWidget.coins(this, MAX_ROWS);
+        final boolean needFng = fng < 0 || System.currentTimeMillis() - fngAt > 10 * 60 * 1000L;
+        net.execute(new Runnable() {
+            @Override
+            public void run() {
+                Map<String, double[]> d = null;
+                int f = -1;
+                try {
+                    d = Market.tickers(keys);
+                } catch (Exception ignored) {
+                    // нет связи: оставим прежние цифры
+                }
+                if (needFng) {
+                    try {
+                        f = Market.fng();
+                    } catch (Exception ignored) {
+                        // оставим прежний индекс
+                    }
+                }
+                final Map<String, double[]> fd = d;
+                final int ff = f;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        busy = false;
+                        if (destroyed) {
+                            return;
+                        }
+                        online = fd != null;
+                        if (fd != null) {
+                            data = fd;
+                        }
+                        if (ff >= 0) {
+                            fng = ff;
+                            fngAt = System.currentTimeMillis();
+                        }
+                        render();
+                    }
+                });
+            }
+        });
+    }
+
+    // ---------- окно ----------
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private int screenW() {
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private int screenH() {
+        return getResources().getDisplayMetrics().heightPixels;
+    }
+
+    private void removeView() {
+        if (root != null) {
+            try {
+                wm.removeView(root);
+            } catch (Exception ignored) {
+                // уже убрано
+            }
+            root = null;
+        }
+    }
+
+    private void buildView() {
+        removeView();
+        rows.clear();
+        stripMode = "strip".equals(prefs.getString("ov_mode", "window"));
+        int alpha = Math.max(0, Math.min(100, prefs.getInt("ov_alpha", 70)));
+        int fs = Math.max(8, Math.min(30, prefs.getInt("ov_fs", 14)));
+
+        root = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor((alpha * 255 / 100) << 24 | 0x0B0F1A);
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), 0x6600FF55);
+        root.setBackground(bg);
+
+        int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+        int w;
+        int h;
+        int x;
+        int y;
+        if (stripMode) {
+            w = prefs.getInt("ov_sw", Math.min(screenW(), dp(360)));
+            h = ViewGroup.LayoutParams.WRAP_CONTENT;
+            x = prefs.getInt("ov_sx", 0);
+            y = prefs.getInt("ov_sy", dp(24));
+        } else {
+            w = prefs.getInt("ov_w", dp(250));
+            h = prefs.getInt("ov_h", dp(190));
+            x = prefs.getInt("ov_x", dp(16));
+            y = prefs.getInt("ov_y", dp(120));
+        }
+        lp = new WindowManager.LayoutParams(w, h, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = x;
+        lp.y = y;
+
+        if (stripMode) {
+            strip = new TextView(this);
+            strip.setTypeface(Typeface.MONOSPACE);
+            strip.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs);
+            strip.setTextColor(0xFFFFFFFF);
+            strip.setSingleLine(true);
+            strip.setEllipsize(null);
+            strip.setPadding(dp(8), dp(3), dp(26), dp(3));
+            root.addView(strip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            head = null;
+        } else {
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            head = new TextView(this);
+            head.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs + 2);
+            head.setTextColor(0xFFFFFFFF);
+            head.setTypeface(Typeface.DEFAULT_BOLD);
+            top.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            top.addView(button("▭", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    setMode("strip");
+                }
+            }));
+            top.addView(button("✕", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    prefs.edit().putBoolean("ov_on", false).apply();
+                    stopForeground(true);
+                    stopSelf();
+                }
+            }));
+            col.addView(top);
+            for (int i = 0; i < MAX_ROWS; i++) {
+                TextView t = new TextView(this);
+                t.setTypeface(Typeface.MONOSPACE);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs);
+                t.setTextColor(0xFFFFFFFF);
+                t.setSingleLine(true);
+                t.setEllipsize(null);
+                t.setVisibility(View.GONE);
+                rows.add(t);
+                col.addView(t);
+            }
+            root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            strip = null;
+        }
+
+        root.addView(handle(), new FrameLayout.LayoutParams(dp(28), dp(28), stripMode ? (Gravity.END | Gravity.CENTER_VERTICAL) : (Gravity.END | Gravity.BOTTOM)));
+        installGestures();
+        try {
+            wm.addView(root, lp);
+        } catch (Exception e) {
+            // нет разрешения «поверх других приложений»
+            prefs.edit().putBoolean("ov_on", false).apply();
+            stopSelf();
+            return;
+        }
+        render();
+    }
+
+    private TextView button(String label, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        b.setTextColor(0xFFAAB6D3);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(10), dp(2), dp(10), dp(2));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void setMode(String mode) {
+        prefs.edit().putString("ov_mode", mode).apply();
+        buildView();
+    }
+
+    private void savePos() {
+        SharedPreferences.Editor e = prefs.edit();
+        if (stripMode) {
+            e.putInt("ov_sx", lp.x).putInt("ov_sy", lp.y).putInt("ov_sw", lp.width);
+        } else {
+            e.putInt("ov_x", lp.x).putInt("ov_y", lp.y).putInt("ov_w", lp.width).putInt("ov_h", lp.height);
+        }
+        e.apply();
+    }
+
+    private void update() {
+        try {
+            wm.updateViewLayout(root, lp);
+        } catch (Exception ignored) {
+            // окно уже убрано
+        }
+    }
+
+    private View handle() {
+        TextView hd = new TextView(this);
+        hd.setText(stripMode ? "⋮" : "◢");
+        hd.setTextColor(0xFF00FF55);
+        hd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        hd.setGravity(Gravity.CENTER);
+        hd.setOnTouchListener(new View.OnTouchListener() {
+            private float x0;
+            private float y0;
+            private int w0;
+            private int h0;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x0 = e.getRawX();
+                        y0 = e.getRawY();
+                        w0 = lp.width;
+                        h0 = lp.height;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        lp.width = Math.max(dp(110), Math.min(screenW(), w0 + Math.round(e.getRawX() - x0)));
+                        if (!stripMode) {
+                            lp.height = Math.max(dp(80), Math.min(screenH(), h0 + Math.round(e.getRawY() - y0)));
+                        }
+                        update();
+                        render();
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        savePos();
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+        return hd;
+    }
+
+    private void installGestures() {
+        final GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                lp.x = Math.max(-lp.width + dp(40), Math.min(screenW() - dp(40), lp.x - Math.round(dx)));
+                lp.y = Math.max(0, Math.min(screenH() - dp(30), lp.y - Math.round(dy)));
+                update();
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                setMode(stripMode ? "window" : "strip");
+                return true;
+            }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                Intent i = new Intent(OverlayService.this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            }
+        });
+        root.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                boolean r = gd.onTouchEvent(e);
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    savePos();
+                }
+                return r;
+            }
+        });
+    }
+
+    // ---------- рисование ----------
+    private CharSequence fngSpan(float scale) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(String.valueOf(fng));
+        sb.setSpan(new ForegroundColorSpan(Market.fngColor(fng)), 0, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(scale), 0, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    private CharSequence item(String key, double[] t, boolean padded) {
+        String quote = Market.quoteOf(key);
+        String name = key.toUpperCase(Locale.US).replace("/USDT", "");
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        sb.append(padded ? String.format(Locale.US, "%-8s", name) : name + " ");
+        if (t == null) {
+            sb.append("—");
+            return sb;
+        }
+        String price = Market.fmtPrice(t[0], quote);
+        sb.append(padded ? String.format(Locale.US, "%11s ", price) : price + " ");
+        int start = sb.length();
+        sb.append(Market.fmtPct(t[1]));
+        sb.setSpan(new ForegroundColorSpan(t[1] >= 0 ? Market.UP : Market.DOWN), start, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    private void render() {
+        if (root == null || lp == null) {
+            return;
+        }
+        List<String> keys = PriceWidget.coins(this, MAX_ROWS);
+        if (stripMode && strip != null) {
+            TextPaint p = strip.getPaint();
+            float avail = lp.width - dp(8) - dp(26);
+            float used = 0;
+            SpannableStringBuilder sb = new SpannableStringBuilder();
+            List<CharSequence> parts = new ArrayList<>();
+            if (fng >= 0) {
+                parts.add(fngSpan(1.3f));
+            }
+            for (String k : keys) {
+                parts.add(item(k, data.get(Market.pairSymbol(k)), false));
+            }
+            for (CharSequence part : parts) {
+                float w = p.measureText(part.toString()) + p.measureText("   ");
+                if (used + w > avail && sb.length() > 0) {
+                    break;
+                }
+                if (sb.length() > 0) {
+                    sb.append("   ");
+                }
+                sb.append(part);
+                used += w;
+            }
+            strip.setText(sb);
+        } else if (head != null) {
+            SpannableStringBuilder h = new SpannableStringBuilder("₿ ");
+            if (fng >= 0) {
+                h.append(fngSpan(1.2f));
+            }
+            if (!online) {
+                int s = h.length();
+                h.append("  нет связи");
+                h.setSpan(new ForegroundColorSpan(0xFFFFAA33), s, h.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            head.setText(h);
+            int rowH = Math.round(rows.get(0).getPaint().getFontSpacing()) + dp(1);
+            int fit = Math.max(1, (lp.height - dp(46) - dp(8)) / Math.max(1, rowH));
+            for (int i = 0; i < rows.size(); i++) {
+                TextView t = rows.get(i);
+                if (i < keys.size() && i < fit) {
+                    t.setVisibility(View.VISIBLE);
+                    t.setText(item(keys.get(i), data.get(Market.pairSymbol(keys.get(i))), true));
+                } else {
+                    t.setVisibility(View.GONE);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        destroyed = true;
+        running = false;
+        ui.removeCallbacksAndMessages(null);
+        net.shutdownNow();
+        removeView();
+        super.onDestroy();
+    }
+}
