@@ -89,7 +89,7 @@ public class PriceWidget extends AppWidgetProvider {
         int fng = prefs.getInt("fng", -1);
         boolean ok = false;
         try {
-            data = Market.tickers(keys);
+            data = Market.tickers(keys, prefs.getString("src", "binance"));
             ok = true;
             JSONObject cache = new JSONObject();
             for (Map.Entry<String, double[]> e : data.entrySet()) {

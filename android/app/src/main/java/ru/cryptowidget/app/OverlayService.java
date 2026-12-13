@@ -144,7 +144,8 @@ public class OverlayService extends Service {
                 return;
             }
             fetch();
-            ui.postDelayed(this, Math.max(2, prefs.getInt("ov_every", 3)) * 1000L);
+            int minSec = "binance".equals(prefs.getString("src", "binance")) ? 2 : 5;   // пакетные ответы других бирж тяжёлые
+            ui.postDelayed(this, Math.max(minSec, prefs.getInt("ov_every", 3)) * 1000L);
         }
     };
 
@@ -161,7 +162,7 @@ public class OverlayService extends Service {
                 Map<String, double[]> d = null;
                 int f = -1;
                 try {
-                    d = Market.tickers(keys);
+                    d = Market.tickers(keys, prefs.getString("src", "binance"));
                 } catch (Exception ignored) {
                     // нет связи: оставим прежние цифры
                 }
@@ -479,14 +480,6 @@ public class OverlayService extends Service {
             }
 
             @Override
-            public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
-                lp.x = Math.max(-lp.width + dp(40), Math.min(screenW() - dp(40), lp.x - Math.round(dx)));
-                lp.y = Math.max(0, Math.min(screenH() - dp(30), lp.y - Math.round(dy)));
-                update();
-                return true;
-            }
-
-            @Override
             public boolean onDoubleTap(MotionEvent e) {
                 setMode(stripMode ? "window" : "strip");
                 return true;
@@ -500,13 +493,44 @@ public class OverlayService extends Service {
             }
         });
         root.setOnTouchListener(new View.OnTouchListener() {
+            private float downX;
+            private float downY;
+            private int x0;
+            private int y0;
+            private boolean moving;
+
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 boolean r = gd.onTouchEvent(e);
-                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                    savePos();
+                // Двигаем по экранным (raw) координатам: они не зависят от положения самого окна, поэтому нет дёрганья
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        x0 = lp.x;
+                        y0 = lp.y;
+                        moving = false;
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - downX;
+                        float dy = e.getRawY() - downY;
+                        if (!moving && Math.hypot(dx, dy) > dp(8)) {
+                            moving = true;
+                        }
+                        if (moving) {
+                            lp.x = Math.max(-lp.width + dp(40), Math.min(screenW() - dp(40), x0 + Math.round(dx)));
+                            lp.y = Math.max(0, Math.min(screenH() - dp(30), y0 + Math.round(dy)));
+                            update();
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        savePos();
+                        break;
+                    default:
+                        break;
                 }
-                return r;
+                return true;
             }
         });
     }

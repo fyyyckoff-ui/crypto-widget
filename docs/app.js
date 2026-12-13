@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "2.6.2";
+const VERSION = "2.7.0";
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const DEFAULT_COINS = ["BTC", "ETH", "XRP", "SOL"];
 const MAX_COINS = 15;
@@ -71,7 +71,7 @@ function cleanLinks(d) {
   return out;
 }
 function sanitizeCfg(c) {
-  const out = { coins: DEFAULT_COINS.slice(), interval: 2, view: "cards", fng: true };
+  const out = { coins: DEFAULT_COINS.slice(), interval: 2, view: "cards", fng: true, source: "binance" };
   if (c && typeof c === "object") {
     if (Array.isArray(c.coins)) {
       const ks = [...new Set(c.coins.map(normKey).filter(Boolean))].slice(0, MAX_COINS);
@@ -80,6 +80,7 @@ function sanitizeCfg(c) {
     if ([1, 2, 5, 15, 60].includes(Number(c.interval))) out.interval = Number(c.interval);
     if (c.view === "strip") out.view = "strip";
     if (c.fng === false) out.fng = false;
+    if (typeof c.source === "string" && Object.prototype.hasOwnProperty.call(SOURCES, c.source)) out.source = c.source;
   }
   return out;
 }
@@ -101,24 +102,48 @@ async function binance(path) {
   }
   throw last;
 }
-async function fetchTickers(keys) {
-  const want = keys.map(pairSymbol);
-  const syms = new Set(want);
-  for (const k of keys) {           // для пар к BTC/ETH берём и курсы через USDT: на бирже такая пара бывает «мёртвой»
-    const p = parseKey(k);
-    if (p.quote !== "USDT") { syms.add(p.base + "USDT"); syms.add(p.quote + "USDT"); }
-  }
-  const all = [...syms];
-  let list;
-  try {
-    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(all)));
-  } catch (e) {            // один неверный символ ломает весь пакет — спрашиваем по одному
-    const res = await Promise.allSettled(all.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
-    list = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
-    if (!list.length) throw e;
-  }
+// Биржи: bulk-эндпоинты без ключа. Символы приводятся к виду BTCUSDT.
+const SOURCES = {
+  binance: "Binance",
+  bybit: "Bybit",
+  okx: "OKX",
+  kucoin: "KuCoin",
+  gate: "Gate.io",
+  bitget: "Bitget",
+};
+const BULK_URL = {
+  bybit: "https://api.bybit.com/v5/market/tickers?category=spot",
+  okx: "https://www.okx.com/api/v5/market/tickers?instType=SPOT",
+  kucoin: "https://api.kucoin.com/api/v1/market/allTickers",
+  gate: "https://api.gateio.ws/api/v4/spot/tickers",
+  bitget: "https://api.bitget.com/api/v2/spot/market/tickers",
+};
+const sym0 = (x) => String(x).replace(/[-_\/]/g, "").toUpperCase();
+// Разбор ответа биржи -> { BTCUSDT: {price, pct} }
+function parseBulk(source, j) {
   const out = {};
-  for (const t of list) out[t.symbol] = { price: +t.lastPrice, pct: +t.priceChangePercent };
+  const put = (sym, price, pct) => {
+    const p = +price;
+    if (sym && p > 0 && isFinite(p)) out[sym0(sym)] = { price: p, pct: isFinite(+pct) ? +pct : 0 };
+  };
+  if (source === "bybit") {
+    for (const t of (j && j.result && j.result.list) || []) put(t.symbol, t.lastPrice, t.price24hPcnt * 100);
+  } else if (source === "okx") {
+    for (const t of (j && j.data) || []) {
+      const last = +t.last, open = +t.open24h;
+      put(t.instId, last, open > 0 ? (last / open - 1) * 100 : 0);
+    }
+  } else if (source === "kucoin") {
+    for (const t of (j && j.data && j.data.ticker) || []) put(t.symbol, t.last, t.changeRate * 100);
+  } else if (source === "gate") {
+    for (const t of Array.isArray(j) ? j : []) put(t.currency_pair, t.last, t.change_percentage);
+  } else if (source === "bitget") {
+    for (const t of (j && j.data) || []) put(t.symbol || t.instId, t.lastPr, t.change24h * 100);
+  }
+  return out;
+}
+// Пары к BTC/ETH на бирже бывают «мёртвыми»: сверяем с курсом через USDT
+function crossFix(keys, out) {
   for (const k of keys) {
     const p = parseKey(k);
     if (p.quote === "USDT") continue;
@@ -131,6 +156,36 @@ async function fetchTickers(keys) {
   }
   return out;
 }
+function wantedSymbols(keys) {
+  const syms = new Set(keys.map(pairSymbol));
+  for (const k of keys) {
+    const p = parseKey(k);
+    if (p.quote !== "USDT") { syms.add(p.base + "USDT"); syms.add(p.quote + "USDT"); }
+  }
+  return [...syms];
+}
+async function fetchTickers(keys, source = "binance") {
+  const all = wantedSymbols(keys);
+  if (source !== "binance" && BULK_URL[source]) {
+    const j = await getJson(BULK_URL[source], 15000);
+    const whole = parseBulk(source, j);
+    const out = {};
+    for (const s of all) if (whole[s]) out[s] = whole[s];
+    if (!Object.keys(out).length) throw new Error("пустой ответ");
+    return crossFix(keys, out);
+  }
+  let list;
+  try {
+    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(all)));
+  } catch (e) {            // один неверный символ ломает весь пакет — спрашиваем по одному
+    const res = await Promise.allSettled(all.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
+    list = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!list.length) throw e;
+  }
+  const out = {};
+  for (const t of list) out[t.symbol] = { price: +t.lastPrice, pct: +t.priceChangePercent };
+  return crossFix(keys, out);
+}
 async function fetchFng() {
   const d = await getJson("https://api.alternative.me/fng/?limit=1", 10000);
   const v = parseInt(d.data[0].value, 10);
@@ -139,7 +194,7 @@ async function fetchFng() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { normKey, parseKey, pairSymbol, fmtPrice, fmtPct, fngColor, fngText, parseVersion, isNewer, cleanLinks, sanitizeCfg, mixColor, fetchTickers, fetchFng };
+  module.exports = { normKey, parseKey, pairSymbol, fmtPrice, fmtPct, fngColor, fngText, parseVersion, isNewer, cleanLinks, sanitizeCfg, mixColor, fetchTickers, fetchFng, parseBulk, SOURCES };
 }
 
 // ---------- интерфейс ----------
@@ -153,7 +208,7 @@ if (typeof window !== "undefined") {
   let links = cleanLinks(store.get("cw.links", {}));
   let data = {}, prev = {}, fng = store.get("cw.fng", null), busy = false, timer = null, rows = {};
 
-  const save = () => { store.set("cw.cfg", cfg); bridgeCall("saveCoins", cfg.coins.join(",")); };
+  const save = () => { store.set("cw.cfg", cfg); bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); };
   function openLink(url) { if (BRIDGE) bridgeCall("openUrl", String(url)); else window.open(url, "_blank", "noopener"); }
 
   function build() {
@@ -215,7 +270,7 @@ if (typeof window !== "undefined") {
     if (busy || document.hidden) return;
     busy = true;
     try {
-      data = await fetchTickers(cfg.coins);
+      data = await fetchTickers(cfg.coins, cfg.source);
       $("dot").className = "dot ok"; $("note").textContent = "";
       paint();
     } catch (e) {
@@ -225,7 +280,8 @@ if (typeof window !== "undefined") {
   }
   function schedule() {
     clearInterval(timer);
-    timer = setInterval(refresh, cfg.interval * 1000);
+    // тяжёлые «пакетные» ответы других бирж не чаще, чем раз в 5 секунд
+    timer = setInterval(refresh, (cfg.source === "binance" ? cfg.interval : Math.max(5, cfg.interval)) * 1000);
   }
   async function refreshFng() {
     if (!cfg.fng) return;
@@ -257,12 +313,17 @@ if (typeof window !== "undefined") {
     if (cfg.coins.length >= MAX_COINS) { msg.textContent = `Не больше ${MAX_COINS} монет`; return; }
     msg.textContent = "Проверяю…";
     try {
-      await binance("/api/v3/ticker/price?symbol=" + pairSymbol(key));
-    } catch (err) { msg.textContent = "Такой пары нет на Binance"; return; }
+      const r = await fetchTickers([key], cfg.source);
+      if (!r[pairSymbol(key)]) throw new Error("нет пары");
+    } catch (err) { msg.textContent = "Такой пары нет на бирже " + SOURCES[cfg.source]; return; }
     cfg.coins.push(key); save(); $("add-input").value = ""; msg.textContent = "Добавлено: " + key;
     renderChips(); build(); refresh();
   };
   $("view").onchange = (e) => { cfg.view = e.target.value; save(); build(); };
+  $("source").value = cfg.source;
+  $("source").onchange = (e) => {
+    cfg.source = e.target.value; save(); data = {}; schedule(); build(); refresh();
+  };
   $("interval").onchange = (e) => { cfg.interval = Number(e.target.value); save(); schedule(); };
   $("fng-on").onchange = (e) => { cfg.fng = e.target.checked; save(); build(); refreshFng(); };
   $("btn-set").onclick = () => { $("sheet").hidden = false; };
@@ -388,7 +449,7 @@ if (typeof window !== "undefined") {
   // ----- старт
   $("ver").textContent = VERSION;
   $("view").value = cfg.view; $("interval").value = String(cfg.interval); $("fng-on").checked = cfg.fng;
-  if (BRIDGE) { bridgeCall("saveCoins", cfg.coins.join(",")); document.querySelectorAll(".pwa-hint").forEach((e) => (e.hidden = true)); }
+  if (BRIDGE) { bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); document.querySelectorAll(".pwa-hint").forEach((e) => (e.hidden = true)); }
   renderChips(); renderLinks(); build(); refresh(); refreshFng(); schedule(); loadManifest(false);
   setInterval(refreshFng, 10 * 60 * 1000);
 }

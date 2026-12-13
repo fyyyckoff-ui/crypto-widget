@@ -30,7 +30,7 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox
 
 # ----- настройки автора (заполните один раз; их можно менять и удалённо через version.json) -----
-VERSION = "2.6.2"
+VERSION = "2.7.0"
 UPDATE_URL = "https://fyyyckoff-ui.github.io/crypto-widget/version.json"      # ссылка на version.json, например https://ВАШ-ЛОГИН.github.io/crypto-widget/version.json
 CONTACT_URL = "https://t.me/weltnem"     # как с вами связаться, например https://t.me/ваш_ник
 DONATE_URL = ""      # страница пожертвований (необязательно)
@@ -45,11 +45,15 @@ CACHE_PATH = os.path.join(HOME, ".crypto_widget_cache.json")
 CG = "https://api.coingecko.com/api/v3"
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) CryptoWidget/2.0", "Accept-Encoding": "gzip"}
 
-SOURCES = {"binance": "Binance", "bybit": "Bybit", "okx": "OKX", "coingecko": "CoinGecko"}
+SOURCES = {"binance": "Binance", "bybit": "Bybit", "okx": "OKX", "kucoin": "KuCoin", "gate": "Gate.io",
+           "bitget": "Bitget", "coingecko": "CoinGecko"}
 SOURCE_INFO = {
     "binance": "Цены в USDT, обновление до 1 раза в секунду",
     "bybit": "Цены в USDT, обновление до 1 раза в секунду",
     "okx": "Цены в USDT, обновление до 1 раза в секунду",
+    "kucoin": "Цены в USDT; график строится по данным Binance",
+    "gate": "Цены в USDT; график строится по данным Binance",
+    "bitget": "Цены в USDT; график строится по данным Binance",
     "coingecko": "Агрегатор, обновление не чаще раза в 30 сек, есть USD / EUR / RUB",
 }
 COINGECKO_MIN_INTERVAL = 30
@@ -328,6 +332,56 @@ def quotes_okx(items, fx):
     return out
 
 
+def _bulk_quotes(items, fx, url, rows_of, sym_of, price_of, pct_of):
+    """Общая часть для бирж с одним «пакетным» запросом всех тикеров."""
+    by = {}
+    for r in rows_of(get_json(url, 15)):
+        try:
+            by[sym_of(r).replace("-", "").replace("_", "").upper()] = r
+        except (KeyError, AttributeError):
+            continue
+    out = []
+    for key, sym, name, quote, cid in _norm(items):
+        r = by.get(sym.upper() + (quote or "usdt").upper())
+        if not r:
+            continue
+        try:
+            price = float(price_of(r))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not price > 0:
+            continue
+        k = 1.0 if quote else fx
+        try:
+            pct = pct_of(r)
+        except (KeyError, TypeError, ValueError):
+            pct = None
+        out.append(_quote(key, sym, name, price * k, pct, None, None))
+    return out
+
+
+def quotes_kucoin(items, fx):
+    return _bulk_quotes(items, fx, "https://api.kucoin.com/api/v1/market/allTickers",
+                        lambda j: j["data"]["ticker"], lambda r: r["symbol"], lambda r: r["last"],
+                        lambda r: float(r["changeRate"]) * 100)
+
+
+def quotes_gate(items, fx):
+    return _bulk_quotes(items, fx, "https://api.gateio.ws/api/v4/spot/tickers",
+                        lambda j: j, lambda r: r["currency_pair"], lambda r: r["last"],
+                        lambda r: float(r["change_percentage"]))
+
+
+def quotes_bitget(items, fx):
+    return _bulk_quotes(items, fx, "https://api.bitget.com/api/v2/spot/market/tickers",
+                        lambda j: j["data"], lambda r: r.get("symbol") or r["instId"], lambda r: r["lastPr"],
+                        lambda r: float(r["change24h"]) * 100)
+
+
+QUOTE_FN = {"binance": quotes_binance, "bybit": quotes_bybit, "okx": quotes_okx,
+            "kucoin": quotes_kucoin, "gate": quotes_gate, "bitget": quotes_bitget}
+
+
 def fetch_quotes(source, items, cur, fx):
     """items: [(ключ, символ, название[, котировка])]. Возвращает список словарей в формате CoinGecko."""
     if source == "coingecko":
@@ -343,7 +397,7 @@ def fetch_quotes(source, items, cur, fx):
                 for key in by_cid.get(d["id"], ()):
                     out.append(dict(d, id=key))
         return out
-    fn = {"binance": quotes_binance, "bybit": quotes_bybit, "okx": quotes_okx}[source]
+    fn = QUOTE_FN[source]
     return cross_fix(items, fn(items, fx), fn)
 
 
@@ -410,7 +464,7 @@ def fetch_chart(source, coin, symbol, cur, tf, fx, ctype="line", quote=None):
     lim = TF_LIMIT[tf]
     qa = (quote or "usdt").upper()
     pair = symbol.upper() + qa
-    if source == "binance":
+    if source in ("binance", "kucoin", "gate", "bitget"):   # у остальных бирж графики берём с Binance
         rows = binance_get(f"/api/v3/klines?symbol={pair}&interval={tf}&limit={lim}")
         pts = [(int(r[0]),) + tuple(float(x) for x in r[1:5]) for r in rows]
     elif source == "bybit":

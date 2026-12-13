@@ -1,14 +1,14 @@
 {
-  "version": "2.6.2",
+  "version": "2.7.0",
   "url": "https://fyyyckoff-ui.github.io/crypto-widget/crypto_widget.py",
-  "sha256": "5d76f81e01f8f5e5eedb9c6977ab658cee5f8a1a1535e2b6f580ba9143b509a8",
-  "notes": "Исправлен курс пар к BTC/ETH (например XLM/BTC); размер курсов в плавающем окне Android",
+  "sha256": "6f3c79729c0b9ea30a8fd78aa46b9ce0b07c5f4bf41b6fb52f1f27a7ffc6597d",
+  "notes": "Выбор биржи (Binance, Bybit, OKX, KuCoin, Gate.io, Bitget), плавное перетаскивание плавающего окна",
   "site": "https://fyyyckoff-ui.github.io/crypto-widget/download.html",
   "contact": "https://t.me/weltnem",
   "donate_url": "",
   "donate": [],
   "android": {
-    "version": "2.6.2",
+    "version": "2.7.0",
     "url": "https://github.com/fyyyckoff-ui/crypto-widget/releases/latest/download/CryptoWidget.apk"
   }
 }

@@ -61,7 +61,7 @@ final class Market {
     }
 
     /** symbol -> {цена, изменение за 24 ч в %}. Пары к BTC/ETH сверяются с курсом через USDT: на бирже они бывают «мёртвыми». */
-    static Map<String, double[]> tickers(List<String> keys) throws Exception {
+    static Map<String, double[]> tickers(List<String> keys, String src) throws Exception {
         java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
         for (String k : keys) {
             all.add(pairSymbol(k));
@@ -71,7 +71,7 @@ final class Market {
                 all.add(quote + "USDT");
             }
         }
-        Map<String, double[]> out = rawTickers(new ArrayList<>(all));
+        Map<String, double[]> out = "binance".equals(src) || bulkUrl(src) == null ? rawTickers(new ArrayList<>(all)) : bulkTickers(src, all);
         for (String k : keys) {
             String quote = quoteOf(k);
             if ("USDT".equals(quote)) {
@@ -94,6 +94,84 @@ final class Market {
     static String baseOf(String key) {
         String[] p = key.toUpperCase(java.util.Locale.US).split("/");
         return p[0];
+    }
+
+    static String bulkUrl(String src) {
+        if (src == null) {
+            return null;
+        }
+        switch (src) {
+            case "bybit": return "https://api.bybit.com/v5/market/tickers?category=spot";
+            case "okx": return "https://www.okx.com/api/v5/market/tickers?instType=SPOT";
+            case "kucoin": return "https://api.kucoin.com/api/v1/market/allTickers";
+            case "gate": return "https://api.gateio.ws/api/v4/spot/tickers";
+            case "bitget": return "https://api.bitget.com/api/v2/spot/market/tickers";
+            default: return null;
+        }
+    }
+
+    private static String sym0(String s) {
+        return s.replace("-", "").replace("_", "").replace("/", "").toUpperCase(Locale.US);
+    }
+
+    /** Разбор пакетного ответа биржи: символ (BTCUSDT) -> {цена, изменение %}; только нужные символы. */
+    static Map<String, double[]> parseBulk(String src, String body, java.util.Set<String> wanted) throws Exception {
+        Map<String, double[]> out = new LinkedHashMap<>();
+        JSONArray a;
+        switch (src) {
+            case "bybit": a = new JSONObject(body).getJSONObject("result").getJSONArray("list"); break;
+            case "okx": a = new JSONObject(body).getJSONArray("data"); break;
+            case "kucoin": a = new JSONObject(body).getJSONObject("data").getJSONArray("ticker"); break;
+            case "bitget": a = new JSONObject(body).getJSONArray("data"); break;
+            default: a = new JSONArray(body); break;   // gate
+        }
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            String sym;
+            double price;
+            double pct;
+            switch (src) {
+                case "bybit":
+                    sym = o.getString("symbol");
+                    price = o.getDouble("lastPrice");
+                    pct = o.optDouble("price24hPcnt", 0) * 100;
+                    break;
+                case "okx":
+                    sym = o.getString("instId");
+                    price = o.optDouble("last", 0);
+                    double open = o.optDouble("open24h", 0);
+                    pct = open > 0 ? (price / open - 1) * 100 : 0;
+                    break;
+                case "kucoin":
+                    sym = o.getString("symbol");
+                    price = o.optDouble("last", 0);
+                    pct = o.optDouble("changeRate", 0) * 100;
+                    break;
+                case "bitget":
+                    sym = o.has("symbol") ? o.getString("symbol") : o.getString("instId");
+                    price = o.optDouble("lastPr", 0);
+                    pct = o.optDouble("change24h", 0) * 100;
+                    break;
+                default:
+                    sym = o.getString("currency_pair");
+                    price = o.optDouble("last", 0);
+                    pct = o.optDouble("change_percentage", 0);
+                    break;
+            }
+            sym = sym0(sym);
+            if (price > 0 && !Double.isNaN(price) && wanted.contains(sym)) {
+                out.put(sym, new double[]{price, Double.isNaN(pct) ? 0 : pct});
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, double[]> bulkTickers(String src, java.util.Set<String> wanted) throws Exception {
+        Map<String, double[]> out = parseBulk(src, get(bulkUrl(src), 15000), wanted);
+        if (out.isEmpty()) {
+            throw new IOException("empty");
+        }
+        return out;
     }
 
     private static Map<String, double[]> rawTickers(List<String> syms) throws Exception {

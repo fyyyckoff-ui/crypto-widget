@@ -92,6 +92,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void saveSource(String src) {
+            getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("src", src == null ? "binance" : src).apply();
+        }
+
+        @JavascriptInterface
         public void saveCoins(String csv) {
             getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("coins", csv).apply();
             PriceWidget.refreshInBackground(getApplicationContext());
