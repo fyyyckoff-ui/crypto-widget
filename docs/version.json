@@ -1,14 +1,14 @@
 {
-  "version": "2.6.0",
+  "version": "2.6.2",
   "url": "https://fyyyckoff-ui.github.io/crypto-widget/crypto_widget.py",
-  "sha256": "51c93039c61b9b47bd1b99377b7ce1c47052b1af09fe5bcae140a830fc3bd412",
-  "notes": "Исправление",
+  "sha256": "5d76f81e01f8f5e5eedb9c6977ab658cee5f8a1a1535e2b6f580ba9143b509a8",
+  "notes": "Исправлен курс пар к BTC/ETH (например XLM/BTC); размер курсов в плавающем окне Android",
   "site": "https://fyyyckoff-ui.github.io/crypto-widget/download.html",
   "contact": "https://t.me/weltnem",
   "donate_url": "",
   "donate": [],
   "android": {
-    "version": "2.6.0",
+    "version": "2.6.2",
     "url": "https://github.com/fyyyckoff-ui/crypto-widget/releases/latest/download/CryptoWidget.apk"
   }
 }

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "2.6.0";
+const VERSION = "2.6.2";
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const DEFAULT_COINS = ["BTC", "ETH", "XRP", "SOL"];
 const MAX_COINS = 15;
@@ -102,17 +102,33 @@ async function binance(path) {
   throw last;
 }
 async function fetchTickers(keys) {
-  const syms = keys.map(pairSymbol);
+  const want = keys.map(pairSymbol);
+  const syms = new Set(want);
+  for (const k of keys) {           // для пар к BTC/ETH берём и курсы через USDT: на бирже такая пара бывает «мёртвой»
+    const p = parseKey(k);
+    if (p.quote !== "USDT") { syms.add(p.base + "USDT"); syms.add(p.quote + "USDT"); }
+  }
+  const all = [...syms];
   let list;
   try {
-    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(syms)));
+    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(all)));
   } catch (e) {            // один неверный символ ломает весь пакет — спрашиваем по одному
-    const res = await Promise.allSettled(syms.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
+    const res = await Promise.allSettled(all.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
     list = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
     if (!list.length) throw e;
   }
   const out = {};
   for (const t of list) out[t.symbol] = { price: +t.lastPrice, pct: +t.priceChangePercent };
+  for (const k of keys) {
+    const p = parseKey(k);
+    if (p.quote === "USDT") continue;
+    const b = out[p.base + "USDT"], q = out[p.quote + "USDT"], s = pairSymbol(k), cur = out[s];
+    if (!b || !q || !(b.price > 0) || !(q.price > 0)) continue;
+    const cross = b.price / q.price;
+    if (!cur || !(cur.price > 0) || Math.abs(cur.price / cross - 1) > 0.03) {
+      out[s] = { price: cross, pct: ((1 + b.pct / 100) / (1 + q.pct / 100) - 1) * 100 };
+    }
+  }
   return out;
 }
 async function fetchFng() {
@@ -259,11 +275,11 @@ if (typeof window !== "undefined") {
   function ovState() { try { return JSON.parse(bridgeCall("overlayState")); } catch (e) { return null; } }
   function ovSync() {
     const st = ovState(); if (!st) return;
-    $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs").value = st.fs;
+    $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs-win").value = st.fsWin; $("ov-fs-strip").value = st.fsStrip;
     $("ov-mode").value = st.mode; $("ov-every").value = String(st.every);
     $("ov-msg").textContent = st.can ? "" : "Нужно разрешение «Поверх других приложений».";
   }
-  function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs").value), Number($("ov-every").value), $("ov-mode").value); }
+  function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs-win").value), Number($("ov-fs-strip").value), Number($("ov-every").value), $("ov-mode").value); }
   if (hasOverlay) {
     $("ov").hidden = false;
     ovSync();
@@ -276,7 +292,7 @@ if (typeof window !== "undefined") {
         bridgeCall("overlayPermission");
       }
     };
-    ["ov-alpha", "ov-fs"].forEach((id) => { $(id).oninput = ovApply; });
+    ["ov-alpha", "ov-fs-win", "ov-fs-strip"].forEach((id) => { $(id).oninput = ovApply; });
     ["ov-mode", "ov-every"].forEach((id) => { $(id).onchange = ovApply; });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ovSync(); });
     $("btn-set").addEventListener("click", ovSync);

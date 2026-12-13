@@ -102,17 +102,33 @@ async function binance(path) {
   throw last;
 }
 async function fetchTickers(keys) {
-  const syms = keys.map(pairSymbol);
+  const want = keys.map(pairSymbol);
+  const syms = new Set(want);
+  for (const k of keys) {           // для пар к BTC/ETH берём и курсы через USDT: на бирже такая пара бывает «мёртвой»
+    const p = parseKey(k);
+    if (p.quote !== "USDT") { syms.add(p.base + "USDT"); syms.add(p.quote + "USDT"); }
+  }
+  const all = [...syms];
   let list;
   try {
-    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(syms)));
+    list = await binance("/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(all)));
   } catch (e) {            // один неверный символ ломает весь пакет — спрашиваем по одному
-    const res = await Promise.allSettled(syms.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
+    const res = await Promise.allSettled(all.map((s) => binance("/api/v3/ticker/24hr?symbol=" + s)));
     list = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
     if (!list.length) throw e;
   }
   const out = {};
   for (const t of list) out[t.symbol] = { price: +t.lastPrice, pct: +t.priceChangePercent };
+  for (const k of keys) {
+    const p = parseKey(k);
+    if (p.quote === "USDT") continue;
+    const b = out[p.base + "USDT"], q = out[p.quote + "USDT"], s = pairSymbol(k), cur = out[s];
+    if (!b || !q || !(b.price > 0) || !(q.price > 0)) continue;
+    const cross = b.price / q.price;
+    if (!cur || !(cur.price > 0) || Math.abs(cur.price / cross - 1) > 0.03) {
+      out[s] = { price: cross, pct: ((1 + b.pct / 100) / (1 + q.pct / 100) - 1) * 100 };
+    }
+  }
   return out;
 }
 async function fetchFng() {

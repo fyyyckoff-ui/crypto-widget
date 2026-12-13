@@ -60,13 +60,46 @@ final class Market {
         return p.length > 1 ? p[1] : "USDT";
     }
 
-    /** symbol -> {цена, изменение за 24 ч в %}. */
+    /** symbol -> {цена, изменение за 24 ч в %}. Пары к BTC/ETH сверяются с курсом через USDT: на бирже они бывают «мёртвыми». */
     static Map<String, double[]> tickers(List<String> keys) throws Exception {
-        List<String> syms = new ArrayList<>();
-        JSONArray arr = new JSONArray();
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
         for (String k : keys) {
-            syms.add(pairSymbol(k));
-            arr.put(pairSymbol(k));
+            all.add(pairSymbol(k));
+            String quote = quoteOf(k);
+            if (!"USDT".equals(quote)) {
+                all.add(baseOf(k) + "USDT");
+                all.add(quote + "USDT");
+            }
+        }
+        Map<String, double[]> out = rawTickers(new ArrayList<>(all));
+        for (String k : keys) {
+            String quote = quoteOf(k);
+            if ("USDT".equals(quote)) {
+                continue;
+            }
+            double[] b = out.get(baseOf(k) + "USDT");
+            double[] q = out.get(quote + "USDT");
+            if (b == null || q == null || !(b[0] > 0) || !(q[0] > 0)) {
+                continue;
+            }
+            double cross = b[0] / q[0];
+            double[] cur = out.get(pairSymbol(k));
+            if (cur == null || !(cur[0] > 0) || Math.abs(cur[0] / cross - 1) > 0.03) {
+                out.put(pairSymbol(k), new double[]{cross, ((1 + b[1] / 100) / (1 + q[1] / 100) - 1) * 100});
+            }
+        }
+        return out;
+    }
+
+    static String baseOf(String key) {
+        String[] p = key.toUpperCase(java.util.Locale.US).split("/");
+        return p[0];
+    }
+
+    private static Map<String, double[]> rawTickers(List<String> syms) throws Exception {
+        JSONArray arr = new JSONArray();
+        for (String s : syms) {
+            arr.put(s);
         }
         String q = URLEncoder.encode(arr.toString(), "UTF-8");
         Exception last = null;

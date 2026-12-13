@@ -30,7 +30,7 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox
 
 # ----- настройки автора (заполните один раз; их можно менять и удалённо через version.json) -----
-VERSION = "2.6.0"
+VERSION = "2.6.2"
 UPDATE_URL = "https://fyyyckoff-ui.github.io/crypto-widget/version.json"      # ссылка на version.json, например https://ВАШ-ЛОГИН.github.io/crypto-widget/version.json
 CONTACT_URL = "https://t.me/weltnem"     # как с вами связаться, например https://t.me/ваш_ник
 DONATE_URL = ""      # страница пожертвований (необязательно)
@@ -344,7 +344,36 @@ def fetch_quotes(source, items, cur, fx):
                     out.append(dict(d, id=key))
         return out
     fn = {"binance": quotes_binance, "bybit": quotes_bybit, "okx": quotes_okx}[source]
-    return fn(items, fx)
+    return cross_fix(items, fn(items, fx), fn)
+
+
+def cross_fix(items, out, fn):
+    """Пары к BTC/ETH на бирже бывают «мёртвыми» (последняя сделка давно, курс застыл) или отсутствуют.
+    Сверяем с курсом через USDT (база/USDT ÷ котировка/USDT) и при расхождении больше 3% берём расчётный."""
+    need = {}
+    for key, sym, name, quote, cid in _norm(items):
+        if quote:
+            need[key] = (sym, name, quote)
+    if not need:
+        return out
+    syms = sorted({v[0].upper() for v in need.values()} | {v[2].upper() for v in need.values()})
+    try:
+        usd = {str(r["symbol"]).upper(): r for r in fn([(x.lower(), x, x) for x in syms], 1.0)}
+    except Exception:
+        return out
+    have = {r["id"]: r for r in out}
+    for key, (sym, name, quote) in need.items():
+        b, q = usd.get(sym.upper()), usd.get(quote.upper())
+        if not (b and q and b.get("current_price") and q.get("current_price")):
+            continue
+        cross = b["current_price"] / q["current_price"]
+        r = have.get(key)
+        if r is None or not r.get("current_price") or abs(r["current_price"] / cross - 1) > 0.03:
+            pb, pq = b.get("price_change_percentage_24h"), q.get("price_change_percentage_24h")
+            pct = ((1 + pb / 100) / (1 + pq / 100) - 1) * 100 if pb is not None and pq is not None else None
+            have[key] = _quote(key, sym, name, cross, pct)
+    order = [it[0] for it in items]
+    return [have[k] for k in order if k in have]
 
 
 def fetch_fx(cur):
