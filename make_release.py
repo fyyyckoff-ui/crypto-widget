@@ -69,6 +69,16 @@ def main():
     with open(os.path.join(OUT, "version.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     web = os.path.join(HERE, "web")
+    gsc = ""        # код подтверждения Google Search Console (необязательно): файл site_verification.txt рядом со скриптом
+    gp = os.path.join(HERE, "site_verification.txt")
+    if os.path.isfile(gp):
+        gsc = re.sub(r"[^A-Za-z0-9_\-]", "", open(gp, encoding="utf-8").read().strip())
+    pages = ["/", "/download.html", "/privacy.html"]
+    with open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                + "".join(f"  <url><loc>{base}{p}</loc></url>\n" for p in pages) + "</urlset>\n")
+    with open(os.path.join(OUT, "robots.txt"), "w", encoding="utf-8") as f:
+        f.write(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n")
     if os.path.isdir(web):
         h = hashlib.sha256()                       # отпечаток файлов приложения: меняется при любой правке -> браузер видит обновление
         for root, _, files in sorted(os.walk(web)):
@@ -85,7 +95,9 @@ def main():
                     text = open(src, encoding="utf-8").read()
                     if name == "download.html" and not android:
                         text = re.sub(r"<!--ANDROID-->.*?<!--/ANDROID-->", "", text, flags=re.S)
-                    text = text.replace("__VERSION__", version).replace("__BUILD__", build).replace("__REPO__", repo)
+                    text = text.replace("__VERSION__", version).replace("__BUILD__", build).replace("__REPO__", repo).replace("__BASE__", base)
+                    if name.endswith(".html") and gsc:
+                        text = text.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="google-site-verification" content="%s">' % gsc, 1)
                     open(dst, "w", encoding="utf-8").write(text)
                 else:
                     shutil.copy(src, dst)
