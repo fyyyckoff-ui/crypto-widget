@@ -108,8 +108,8 @@ public class MainActivity extends Activity {
             SharedPreferences p = getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE);
             return "{\"can\":" + canDraw() + ",\"on\":" + (p.getBoolean("ov_on", false) && OverlayService.running)
                     + ",\"alpha\":" + p.getInt("ov_alpha", 70) + ",\"fsWin\":" + p.getInt("ov_fs_win", p.getInt("ov_fs", 14))
-                    + ",\"fsStrip\":" + p.getInt("ov_fs_strip", Math.max(8, p.getInt("ov_fs", 14) - 2))
-                    + ",\"every\":" + p.getInt("ov_every", 3) + ",\"mode\":\"" + p.getString("ov_mode", "window") + "\"}";
+                    + ",\"fsStrip\":" + p.getInt("ov_fs_strip", 10)
+                    + ",\"every\":" + p.getInt("ov_every", 3) + ",\"lines\":" + p.getInt("ov_lines", 2) + ",\"mode\":\"" + p.getString("ov_mode", "window") + "\"}";
         }
 
         /** Открывает системный экран «Поверх других приложений». */
@@ -162,6 +162,14 @@ public class MainActivity extends Activity {
                     .putInt("ov_fs_strip", Math.max(8, Math.min(40, fsStrip)))
                     .putInt("ov_every", Math.max(2, Math.min(60, every)))
                     .putString("ov_mode", "strip".equals(mode) ? "strip" : "window").apply();
+            if (OverlayService.running) {
+                startService(new Intent(MainActivity.this, OverlayService.class).setAction(OverlayService.ACTION_APPLY));
+            }
+        }
+
+        @JavascriptInterface
+        public void overlayLines(int lines) {
+            getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putInt("ov_lines", Math.max(1, Math.min(4, lines))).apply();
             if (OverlayService.running) {
                 startService(new Intent(MainActivity.this, OverlayService.class).setAction(OverlayService.ACTION_APPLY));
             }

@@ -1,14 +1,14 @@
 {
-  "version": "2.7.0",
+  "version": "2.7.1",
   "url": "https://fyyyckoff-ui.github.io/crypto-widget/crypto_widget.py",
-  "sha256": "6f3c79729c0b9ea30a8fd78aa46b9ce0b07c5f4bf41b6fb52f1f27a7ffc6597d",
-  "notes": "Выбор биржи (Binance, Bybit, OKX, KuCoin, Gate.io, Bitget), плавное перетаскивание плавающего окна",
+  "sha256": "68b01569edecb799889a7ca4e4cc5b096724853e4e216628791bfccd94d8c3e9",
+  "notes": "Полоска на телефоне: перенос на несколько строк, короткая запись курсов",
   "site": "https://fyyyckoff-ui.github.io/crypto-widget/download.html",
   "contact": "https://t.me/weltnem",
   "donate_url": "",
   "donate": [],
   "android": {
-    "version": "2.7.0",
+    "version": "2.7.1",
     "url": "https://github.com/fyyyckoff-ui/crypto-widget/releases/latest/download/CryptoWidget.apk"
   }
 }

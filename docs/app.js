@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "2.7.0";
+const VERSION = "2.7.1";
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const DEFAULT_COINS = ["BTC", "ETH", "XRP", "SOL"];
 const MAX_COINS = 15;
@@ -337,7 +337,7 @@ if (typeof window !== "undefined") {
   function ovSync() {
     const st = ovState(); if (!st) return;
     $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs-win").value = st.fsWin; $("ov-fs-strip").value = st.fsStrip;
-    $("ov-mode").value = st.mode; $("ov-every").value = String(st.every);
+    $("ov-mode").value = st.mode; $("ov-every").value = String(st.every); $("ov-lines").value = String(st.lines || 2);
     $("ov-msg").textContent = st.can ? "" : "Нужно разрешение «Поверх других приложений».";
   }
   function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs-win").value), Number($("ov-fs-strip").value), Number($("ov-every").value), $("ov-mode").value); }
@@ -355,6 +355,7 @@ if (typeof window !== "undefined") {
     };
     ["ov-alpha", "ov-fs-win", "ov-fs-strip"].forEach((id) => { $(id).oninput = ovApply; });
     ["ov-mode", "ov-every"].forEach((id) => { $(id).onchange = ovApply; });
+    $("ov-lines").onchange = () => bridgeCall("overlayLines", Number($("ov-lines").value));
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ovSync(); });
     $("btn-set").addEventListener("click", ovSync);
   }

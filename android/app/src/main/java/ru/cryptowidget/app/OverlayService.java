@@ -228,7 +228,7 @@ public class OverlayService extends Service {
         int alpha = Math.max(0, Math.min(100, prefs.getInt("ov_alpha", 70)));
         int old = prefs.getInt("ov_fs", 14);
         fsWin = clampFs(prefs.getInt("ov_fs_win", old));
-        fsStrip = clampFs(prefs.getInt("ov_fs_strip", Math.max(8, old - 2)));
+        fsStrip = clampFs(prefs.getInt("ov_fs_strip", 10));
         float fs = stripMode ? fsStrip : fsWin;
 
         root = new FrameLayout(this);
@@ -270,7 +270,8 @@ public class OverlayService extends Service {
             strip.setTypeface(Typeface.MONOSPACE);
             strip.setTextSize(TypedValue.COMPLEX_UNIT_SP, fs);
             strip.setTextColor(0xFFFFFFFF);
-            strip.setSingleLine(true);
+            strip.setSingleLine(false);
+            strip.setHorizontallyScrolling(true);   // строки переносим сами, чтобы курсы не рвались посередине
             strip.setEllipsize(null);
             strip.setPadding(dp(8), dp(4), dp(40), dp(16));
             root.addView(strip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -560,6 +561,21 @@ public class OverlayService extends Service {
         return sb;
     }
 
+    /** Короткая запись для полоски: тикер, цена, процент с одним знаком. */
+    private CharSequence itemCompact(String key, double[] t) {
+        String name = key.toUpperCase(Locale.US).replace("/USDT", "");
+        SpannableStringBuilder sb = new SpannableStringBuilder(name + " ");
+        if (t == null) {
+            sb.append("—");
+            return sb;
+        }
+        sb.append(Market.fmtPrice(t[0], Market.quoteOf(key))).append(" ");
+        int start = sb.length();
+        sb.append((t[1] >= 0 ? "+" : "") + String.format(Locale.US, "%.1f", t[1]) + "%");
+        sb.setSpan(new ForegroundColorSpan(t[1] >= 0 ? Market.UP : Market.DOWN), start, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
     private float measure(TextPaint p, CharSequence c, float scale) {
         return p.measureText(c.toString()) * scale;
     }
@@ -580,21 +596,31 @@ public class OverlayService extends Service {
                 scales.add(1.3f);
             }
             for (String k : keys) {
-                parts.add(item(k, data.get(Market.pairSymbol(k)), false));
+                parts.add(itemCompact(k, data.get(Market.pairSymbol(k))));
                 scales.add(1f);
             }
+            int maxLines = Math.max(1, Math.min(4, prefs.getInt("ov_lines", 2)));
+            float gap = measure(p, "  ", 1f);
             SpannableStringBuilder sb = new SpannableStringBuilder();
             float used = 0;
+            int line = 1;
             for (int i = 0; i < parts.size(); i++) {
-                float w = measure(p, parts.get(i), scales.get(i)) + measure(p, "   ", 1f);
-                if (used + w > avail && sb.length() > 0) {
-                    break;   // что не влезло при таком размере текста, скрываем: растяните полоску, чтобы показать
+                float w = measure(p, parts.get(i), scales.get(i));
+                float need = used == 0 ? w : used + gap + w;
+                if (used > 0 && need > avail) {
+                    if (line >= maxLines) {
+                        break;   // не влезло в заданное число строк: увеличьте число строк, ширину или уменьшите шрифт
+                    }
+                    sb.append("\n");
+                    line++;
+                    used = 0;
+                    need = w;
                 }
-                if (sb.length() > 0) {
-                    sb.append("   ");
+                if (used > 0) {
+                    sb.append("  ");
                 }
                 sb.append(parts.get(i));
-                used += w;
+                used = need;
             }
             strip.setText(sb);
         } else if (head != null) {

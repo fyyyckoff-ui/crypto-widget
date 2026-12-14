@@ -1,5 +1,5 @@
 // Кэш приложения. Имя меняется с каждой версией (подставляет make_release.py) — так браузер замечает обновление.
-const CACHE = "cw-2.7.0-aedadac1";
+const CACHE = "cw-2.7.1-203b3a1f";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
