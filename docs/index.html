@@ -49,6 +49,12 @@
     <label class="row">Показывать
       <select id="view"><option value="cards">Карточки</option><option value="strip">Плоская полоса</option></select>
     </label>
+    <label class="row">Тема
+      <select id="theme"><option value="neon">Неон</option><option value="cyber">Киберпанк</option><option value="matrix">Матрица</option><option value="ice">Лёд</option><option value="gray">Серый</option></select>
+    </label>
+    <label class="row">Язык / Language
+      <select id="lang"><option value="auto">Авто / Auto</option><option value="ru">Русский</option><option value="en">English</option></select>
+    </label>
     <label class="row">Источник курсов
       <select id="source"><option value="binance">Binance</option><option value="bybit">Bybit</option><option value="okx">OKX</option><option value="kucoin">KuCoin</option><option value="gate">Gate.io</option><option value="bitget">Bitget</option></select>
     </label>
@@ -84,11 +90,12 @@
       <button id="btn-contact" hidden>💬 Написать автору</button>
       <div id="donate" hidden></div>
     </div>
-    <div class="muted small"><a href="privacy.html" style="color:#18e0ff">Политика конфиденциальности</a></div>
+    <div class="muted small"><a href="privacy.html" style="color:var(--acc)">Политика конфиденциальности</a></div>
     <div class="muted small pwa-hint">Чтобы добавить на главный экран: меню Chrome ⋮ → «Установить приложение» (или «Добавить на гл. экран»).</div>
   </div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

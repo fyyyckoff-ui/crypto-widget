@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1",
+  "version": "2.8.0",
   "url": "https://fyyyckoff-ui.github.io/crypto-widget/crypto_widget.py",
-  "sha256": "68b01569edecb799889a7ca4e4cc5b096724853e4e216628791bfccd94d8c3e9",
-  "notes": "SEO, подтверждение Search Console",
+  "sha256": "2b3e5af7f0ae18b96e8bf30a5417f9b2d7de6073bf7614fe0cec704979bb3f9f",
+  "notes": "Английский язык, темы Матрица/Киберпанк и другие на телефоне, выбор биржи, полоска в несколько строк",
   "site": "https://fyyyckoff-ui.github.io/crypto-widget/download.html",
   "contact": "https://t.me/weltnem",
   "donate_url": "",
   "donate": [],
   "android": {
-    "version": "2.7.1",
+    "version": "2.8.0",
     "url": "https://github.com/fyyyckoff-ui/crypto-widget/releases/latest/download/CryptoWidget.apk"
   }
 }

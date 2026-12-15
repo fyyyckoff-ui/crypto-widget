@@ -288,4 +288,26 @@ m.urllib.request.urlopen=lambda req,timeout=8: Resp(gzip.compress(b'{"a":1}'),"g
 check("gzip body decoded", m.get_json("http://x")=={"a":1})
 m.urllib.request.urlopen=lambda req,timeout=8: Resp(b'{"a":2}',"")
 check("plain body ok", m.get_json("http://x")=={"a":2})
+
+# ---- язык интерфейса
+m.LANG="ru"
+check("lang ru passthrough", m.T("Настройки…")=="Настройки…" and m.T("мусор")=="мусор")
+m.LANG="en"
+check("T exact", m.T("Настройки…")=="Settings…" and m.T("Кр. страх")=="Ext. fear" and m.T("Киберпанк")=="Cyberpunk")
+check("T timeframe", m.T("1м")=="1m" and m.T("15м ▾")=="15m ▾" and m.T("1мес")=="1M" and m.T("1н")=="1w" and m.T("4ч")=="4h")
+check("T ago", m.T(m.ago(100,now=100+300))=="5 min ago" and m.T(m.ago(100,now=100+7200+5))=="2 h ago" and m.T(m.ago(100,now=100+3*86400))=="3 d ago" and m.T(m.ago(100,now=110))=="just now")
+check("T composite status", m.T("12:00:00 · 45 мс")=="12:00:00 · 45 ms" and m.T("нет связи · данные от 12:00:00")=="offline · data from 12:00:00"
+      and m.T("⚠ нет связи — показаны последние данные")=="⚠ offline — showing the last data" and m.T("загрузка… · курс валюты…")=="loading… · currency rate…")
+check("T chart text", m.T("24ч +1.8%   ▲ $1   ▼ $0")=="24h +1.8%   ▲ $1   ▼ $0" and m.T("×2.0 · двойной клик — сброс")=="×2.0 · double-click to reset")
+check("T dynamic", m.T("Версия 2.7.1")=="Version 2.7.1" and m.T("🪙  Монеты и пары (4 из 15)…")=="🪙  Coins and pairs (4 of 15)…"
+      and m.T("Не больше 15 монет и пар.")=="No more than 15 coins and pairs." and m.T("Монеты и пары: выбрано 4 из 15")=="Coins and pairs: selected 4 of 15"
+      and m.T("Ошибка запуска: X\nПодробности: log")=="Startup error: X\nDetails: log")
+check("T errors", m.T(m.TimeframeError("на Bybit нет таймфрейма 1мес").args[0])=="Bybit has no timeframe 1M" and m.T("нет пары на OKX")=="no pair on OKX")
+check("T leaves headlines alone", m.T("Биткоин вырос — аналитики из США прогнозируют · рост")=="Биткоин вырос — аналитики из США прогнозируют · рост" and m.T("Bitcoin hits $100k")=="Bitcoin hits $100k")
+check("T tolerates non-str", m.T(None) is None and m.T(5)==5 and m.T("")=="")
+check("every exact key is a string pair", all(isinstance(k,str) and isinstance(v,str) and v for k,v in m.EN_EXACT.items()))
+m.set_lang("ru"); check("set_lang ru", m.LANG=="ru"); m.set_lang("en"); check("set_lang en", m.LANG=="en")
+m.set_lang("auto"); check("set_lang auto gives ru/en", m.LANG in ("ru","en"))
+check("cfg lang default", m.load_config()["lang"]=="auto")
+m.LANG="ru"
 print(f"{sum(R)}/{len(R)}"); sys.exit(0 if all(R) else 1)

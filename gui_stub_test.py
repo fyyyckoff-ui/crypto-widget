@@ -155,4 +155,11 @@ w.on_update("manual",None,OSError("x"),0); w.check_updates(manual=True)
 w.on_update("auto",{"version":"0.0.1"},None,0); assert w.update_info is None
 print("update OK")
 
+# ---- английский интерфейс: все окна открываются без ошибок
+m.set_lang("en"); assert m.LANG=="en"
+w.build_ui(); w.open_settings(); w.open_look(); w.open_coins(); w.open_about(); w.open_update(); w.show_tab("news"); w.show_tab("chart"); w.show_tab("rates")
+w._set_lang_option("English"); w._set_lang_option("Русский"); assert w.cfg["lang"]=="ru" and m.LANG=="ru"
+w.build_ui(); w.open_settings()
+print("lang OK")
+
 w.close(); print("OK")

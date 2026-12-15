@@ -61,6 +61,7 @@ public class OverlayService extends Service {
     private TextView strip;
     private final List<TextView> rows = new ArrayList<>();
     private boolean stripMode;
+    private int accent = 0xFF00F0FF;
     private float fsWin = 14f;
     private float fsStrip = 12f;
     private boolean started;
@@ -112,7 +113,7 @@ public class OverlayService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Плавающее окно", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, Market.tr(this, "Плавающее окно", "Floating window"), NotificationManager.IMPORTANCE_LOW));
             b = new Notification.Builder(this, CHANNEL);
         } else {
             b = new Notification.Builder(this);
@@ -123,11 +124,11 @@ public class OverlayService extends Service {
         PendingIntent stopPi = PendingIntent.getService(this, 2, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         b.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Crypto Widget")
-                .setContentText("Плавающее окно включено. Нажмите, чтобы открыть настройки.")
+                .setContentText(Market.tr(this, "Плавающее окно включено. Нажмите, чтобы открыть настройки.", "The floating window is on. Tap to open settings."))
                 .setContentIntent(open)
                 .setOngoing(true);
         if (Build.VERSION.SDK_INT >= 23) {
-            b.addAction(new Notification.Action.Builder(null, "Выключить", stopPi).build());
+            b.addAction(new Notification.Action.Builder(null, Market.tr(this, "Выключить", "Turn off"), stopPi).build());
         }
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -233,9 +234,11 @@ public class OverlayService extends Service {
 
         root = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor((alpha * 255 / 100) << 24 | 0x0B0F1A);
+        int[] th = Market.theme(prefs.getString("theme", "neon"));
+        accent = 0xFF000000 | th[1];
+        bg.setColor((alpha * 255 / 100) << 24 | th[0]);
         bg.setCornerRadius(dp(10));
-        bg.setStroke(dp(1), 0x6600FF55);
+        bg.setStroke(dp(1), 0x66000000 | th[1]);
         root.setBackground(bg);
 
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
@@ -393,7 +396,7 @@ public class OverlayService extends Service {
     private View bottomBar() {
         TextView bar = new TextView(this);
         bar.setText("▬▬▬");
-        bar.setTextColor(0xFF00FF55);
+        bar.setTextColor(accent);
         bar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         bar.setGravity(Gravity.CENTER);
         bar.setOnTouchListener(new View.OnTouchListener() {
@@ -429,7 +432,7 @@ public class OverlayService extends Service {
     private View handle() {
         TextView hd = new TextView(this);
         hd.setText(stripMode ? "⋮" : "◢");
-        hd.setTextColor(0xFF00FF55);
+        hd.setTextColor(accent);
         hd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         hd.setGravity(Gravity.CENTER);
         hd.setOnTouchListener(new View.OnTouchListener() {
@@ -630,7 +633,7 @@ public class OverlayService extends Service {
             }
             if (!online) {
                 int s = h.length();
-                h.append("  нет связи");
+                h.append("  " + Market.tr(this, "нет связи", "offline"));
                 h.setSpan(new ForegroundColorSpan(0xFFFFAA33), s, h.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             head.setText(h);

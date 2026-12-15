@@ -162,7 +162,7 @@ public class PriceWidget extends AppWidgetProvider {
             }
         }
         String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
-        v.setTextViewText(R.id.foot, (fresh ? "обновлено " : "нет связи, данные на ") + time + " · нажмите на заголовок");
+        v.setTextViewText(R.id.foot, (fresh ? Market.tr(ctx, "обновлено ", "updated ") : Market.tr(ctx, "нет связи, данные на ", "offline, data from ")) + time + Market.tr(ctx, " · нажмите на заголовок", " · tap the title"));
         v.setTextColor(R.id.foot, fresh ? Market.DIM : Color.parseColor("#FFAA33"));
 
         Intent open = new Intent(ctx, MainActivity.class);

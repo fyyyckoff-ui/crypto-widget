@@ -30,7 +30,7 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox
 
 # ----- настройки автора (заполните один раз; их можно менять и удалённо через version.json) -----
-VERSION = "2.7.1"
+VERSION = "2.8.0"
 UPDATE_URL = "https://fyyyckoff-ui.github.io/crypto-widget/version.json"      # ссылка на version.json, например https://ВАШ-ЛОГИН.github.io/crypto-widget/version.json
 CONTACT_URL = "https://t.me/weltnem"     # как с вами связаться, например https://t.me/ваш_ник
 DONATE_URL = ""      # страница пожертвований (необязательно)
@@ -87,6 +87,7 @@ DEFAULTS = {
     "fng": True,             # индекс страха и жадности
     "strip_fs": 14,          # размер шрифта полосы
     "strip_over": True,      # полоса на самом краю экрана, поверх панели задач
+    "lang": "auto",          # "auto" | "ru" | "en": язык интерфейса
 }
 
 STRIP_FS_MIN, STRIP_FS_MAX = 8, 40
@@ -135,11 +136,178 @@ FEEDS = {
     "ru": (("ForkLog", "https://forklog.com/feed/"),
            ("Cointelegraph RU", "https://ru.cointelegraph.com/rss")),
 }
+LANG_CHOICES = {"auto": "Авто / Auto", "ru": "Русский", "en": "English"}
 NEWS_LANGS = {"all": "Все", "ru": "Русские", "en": "English"}
 
 BINANCE_HOSTS = ("https://api.binance.com", "https://data-api.binance.vision")
 _binance_host = [0]
 BAD_PAIRS = {"binance": set()}
+
+
+# ----------------------------------------------------------------- язык интерфейса (русский / English)
+# Тексты в программе написаны по-русски. В английском режиме они переводятся в момент показа на экране
+# (T), так что логика программы не меняется. Перевод ищет точное совпадение, затем начало строки или её части.
+LANG = "ru"
+
+EN_EXACT = {
+    "Цены в USDT, обновление до 1 раза в секунду": "Prices in USDT, updates up to once per second",
+    "Цены в USDT; график строится по данным Binance": "Prices in USDT; the chart uses Binance data",
+    "Агрегатор, обновление не чаще раза в 30 сек, есть USD / EUR / RUB": "Aggregator, updates at most every 30 sec, USD / EUR / RUB",
+    "Обычное окно": "Normal window", "Полоса сверху": "Strip at top", "Полоса снизу": "Strip at bottom",
+    "1с": "1s", "3м": "3m", "30м": "30m", "2ч": "2h", "6ч": "6h", "8ч": "8h", "12ч": "12h", "3д": "3d", "1мес": "1M",
+    "Неон": "Neon", "Киберпанк": "Cyberpunk", "Матрица": "Matrix", "Лёд": "Ice", "Серый": "Gray",
+    "Все": "All", "Русские": "Russian",
+    "Кр. страх": "Ext. fear", "Крайний страх": "Extreme fear", "Страх": "Fear", "Нейтрально": "Neutral",
+    "Жадность": "Greed", "Кр. жадность": "Ext. greed", "Крайняя жадность": "Extreme greed",
+    "ссылка на файл обновления должна быть https": "the update file link must be https",
+    "в version.json нет контрольной суммы sha256": "version.json has no sha256 checksum",
+    "контрольная сумма не совпала — файл повреждён": "checksum mismatch — the file is damaged",
+    "файл не похож на нужную версию виджета": "the file does not look like the right widget version",
+    "только что": "just now", "лимит запросов, подожду": "rate limit, waiting",
+    "источник недоступен в вашем регионе": "source is not available in your region",
+    "нет связи": "offline", "ошибка данных": "data error", "нет пары": "no pair",
+    "Курсы": "Rates", "График": "Chart", "Нов.": "New", "Новости": "News", "Свечи": "Candles", "Линия": "Line",
+    "загрузка…": "loading…", "курс валюты…": "currency rate…", "показаны последние данные": "showing the last data",
+    "Загрузка графика…": "Loading chart…", "двойной клик — сброс": "double-click to reset", "   Сбросить масштаб": "   Reset zoom",
+    "График на таймфрейме ▸": "Chart timeframe ▸", "Открыть график": "Open chart", "Убрать из виджета": "Remove from widget",
+    "Загрузка новостей…": "Loading news…", "Настройки…": "Settings…", "Монеты и пары…": "Coins and pairs…",
+    "Оформление…": "Appearance…", "♥ Связь и поддержка…": "♥ Contact and support…", "Обновить": "Update",
+    "Индекс страха и жадности": "Fear & Greed index", "⤢ Обычное окно": "⤢ Normal window", "Прижать вверх": "Snap to top",
+    "Прижать вниз": "Snap to bottom", "На всю ширину экрана": "Full screen width",
+    "Показать все монеты (авто-ширина)": "Show all coins (auto width)", "Прилипать к краю экрана": "Snap to screen edge",
+    "Поверх панели задач (у края экрана)": "Over the taskbar (at the screen edge)", "Крупнее  (колесо вверх)": "Larger  (wheel up)",
+    "Мельче  (колесо вниз)": "Smaller  (wheel down)", "Свернуть/развернуть": "Collapse/expand",
+    "━ Полоса сверху": "━ Strip at top", "━ Полоса снизу": "━ Strip at bottom", "Закрыть": "Close",
+    "Автор ещё не указал адрес обновлений (UPDATE_URL).": "The author has not set the update address (UPDATE_URL) yet.",
+    "Проверяю…": "Checking…", "Доступно обновление": "Update available", "Что нового:": "What’s new:",
+    "Открыть страницу загрузки": "Open the download page", "Обновить сейчас": "Update now", "Позже": "Later",
+    "Скачиваю и проверяю файл…": "Downloading and checking the file…", "Готово, перезапускаю…": "Done, restarting…",
+    "Связь и поддержка": "Contact and support", "Проверить обновления": "Check for updates",
+    "💬  Написать автору": "💬  Contact the author", "♥  ПОДДЕРЖАТЬ АВТОРА": "♥  SUPPORT THE AUTHOR",
+    "Открыть страницу пожертвований": "Open the donation page", "Копировать": "Copy",
+    "Контакты автора пока не указаны.": "The author’s contacts are not set yet.", "Скопировано": "Copied",
+    "Настройки Crypto Widget": "Crypto Widget settings", "ИСТОЧНИК ДАННЫХ": "DATA SOURCE", "Откуда брать курсы": "Rate source",
+    "Обновлять каждые (сек)": "Refresh every (sec)", "Валюта": "Currency", "ОКНО": "WINDOW", "Вид окна": "Window mode",
+    "Полоса — плоская строка с курсами. Перетащите её мышью куда угодно: останется там, где отпустите.":
+        "Strip — a flat line of rates. Drag it anywhere with the mouse: it stays where you drop it.",
+    "Полоса на всю ширину экрана": "Strip across the full screen width", "Язык новостей": "News language",
+    "Индекс страха и жадности (F&G)": "Fear & Greed index (F&G)", "Проверять обновления": "Check for updates automatically",
+    "Поверх всех окон": "Always on top", "Запускать вместе с Windows": "Start with Windows", "ЕЩЁ": "MORE",
+    "🎨  Оформление: цвета, размер, прозрачность…": "🎨  Appearance: colors, size, transparency…",
+    "♥  Связь и поддержка…": "♥  Contact and support…", "Готово": "Done", "Оформление": "Appearance", "ТЕМА": "THEME",
+    "Свой фон…": "Custom background…", "Свой неон…": "Custom accent…", "Сброс": "Reset",
+    "РАЗМЕР И ПРОЗРАЧНОСТЬ": "SIZE AND TRANSPARENCY", "Размер (%)": "Size (%)", "Прозрачность (цифры тоже)": "Transparency (digits too)",
+    "Размер полосы": "Strip size", "Полоса поверх панели задач (на самом краю экрана)": "Strip over the taskbar (at the very screen edge)",
+    "Монеты и пары": "Coins and pairs",
+    "Введите тикер (xrp, sol…) или пару (xrp/btc). У каждой монеты есть пары USDT, BTC и ETH; любые монеты ищутся на CoinGecko.":
+        "Enter a ticker (xrp, sol…) or a pair (xrp/btc). Every coin has USDT, BTC and ETH pairs; any coin is searched on CoinGecko.",
+    "Цвет фона": "Background color", "Цвет неона": "Accent color", "автозапуск работает только в Windows": "autostart works only on Windows",
+    "Ничего не найдено": "Nothing found", "Язык / Language": "Language", "Авто / Auto": "Auto", "Русский": "Русский",
+}
+EN_PREFIX = (   # (русское начало, английское начало): остаток строки переводится отдельно
+    ("на Bybit нет таймфрейма ", "Bybit has no timeframe "), ("на OKX нет таймфрейма ", "OKX has no timeframe "),
+    ("нет пары на ", "no pair on "), ("данные от ", "data from "), ("24ч ", "24h "), ("На графике ", "On chart "),
+    ("⬆ Обновить до ", "⬆ Update to "), ("Не удалось проверить: ", "Could not check: "),
+    ("Доступна версия ", "Version available: "), ("У вас последняя версия (", "You have the latest version ("),
+    ("Вышла новая версия ", "New version available: "), ("Сейчас у вас ", "You have "),
+    ("Не удалось обновить: ", "Could not update: "), ("Не удалось записать файл: ", "Could not write the file: "),
+    ("Файл обновлён, запустите виджет заново (", "File updated, start the widget again ("), ("Версия ", "Version "),
+    ("Монеты и пары: выбрано ", "Coins and pairs: selected "), ("Не удалось изменить автозапуск: ", "Could not change autostart: "),
+    ("Ошибка запуска: ", "Startup error: "), ("Подробности: ", "Details: "),
+)
+_EN_RX = (
+    (re.compile(r"^(\d+)(с|м|ч|д|н|мес)( ▾)?$"), lambda m: m.group(1) + {"с": "s", "м": "m", "ч": "h", "д": "d", "н": "w", "мес": "M"}[m.group(2)] + (m.group(3) or "")),
+    (re.compile(r"^(\d+) мин назад$"), lambda m: m.group(1) + " min ago"),
+    (re.compile(r"^(\d+) ч назад$"), lambda m: m.group(1) + " h ago"),
+    (re.compile(r"^(\d+) дн назад$"), lambda m: m.group(1) + " d ago"),
+    (re.compile(r"^(\d+) мс$"), lambda m: m.group(1) + " ms"),
+    (re.compile(r"^(\d+) из (\d+)$"), lambda m: m.group(1) + " of " + m.group(2)),
+    (re.compile(r"^🪙  Монеты и пары \((\d+) из (\d+)\)…$"), lambda m: "🪙  Coins and pairs (%s of %s)…" % m.groups()),
+    (re.compile(r"^Не больше (\d+) монет и пар\.$"), lambda m: "No more than %s coins and pairs." % m.group(1)),
+)
+
+
+def T(s):
+    """Перевод строки для показа на экране (в русском режиме возвращает её без изменений)."""
+    if LANG != "en" or not isinstance(s, str) or not s:
+        return s
+    r = EN_EXACT.get(s)
+    if r is not None:
+        return r
+    for rx, fn in _EN_RX:
+        m = rx.match(s)
+        if m:
+            return fn(m)
+    for ru, en in EN_PREFIX:
+        if s.startswith(ru):
+            return en + T(s[len(ru):])
+    if s.startswith("⚠ "):
+        return "⚠ " + T(s[2:])
+    for sep in ("\n", " · ", " — "):
+        if sep in s:
+            return sep.join(T(p) for p in s.split(sep))
+    return s
+
+
+def detect_lang():
+    """Язык системы: русский для ru/uk/be/kk, иначе английский."""
+    try:
+        import ctypes
+        lid = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+        return "ru" if lid in (0x19, 0x22, 0x23, 0x3F) else "en"
+    except Exception:
+        pass
+    try:
+        import locale
+        loc = (locale.getlocale()[0] or os.environ.get("LANG", "")).lower()
+        return "ru" if loc[:2] in ("ru", "uk", "be", "kk") else "en"
+    except Exception:
+        return "en"
+
+
+def set_lang(code):
+    global LANG
+    LANG = code if code in ("ru", "en") else detect_lang()
+    _install_i18n()
+
+
+_i18n_done = [False]
+
+
+def _install_i18n():
+    """Один раз подменяет точки вывода текста в tkinter: подписи, пункты меню, заголовки окон, сообщения."""
+    if _i18n_done[0]:
+        return
+    _i18n_done[0] = True
+    misc = getattr(tk, "Misc", None)
+    orig = getattr(misc, "_options", None)
+    if orig is not None:
+        def options(self, cnf, kw=None):
+            if LANG == "en":
+                if isinstance(cnf, dict):
+                    cnf = {k: (T(v) if k in ("text", "label") else v) for k, v in cnf.items()}
+                if isinstance(kw, dict):
+                    kw = {k: (T(v) if k in ("text", "label") else v) for k, v in kw.items()}
+            return orig(self, cnf, kw)
+        misc._options = options
+    wm = getattr(tk, "Wm", None)
+    if wm is not None and hasattr(wm, "wm_title"):
+        old_title = wm.wm_title
+
+        def wm_title(self, string=None):
+            return old_title(self, T(string) if isinstance(string, str) else string)
+        wm.wm_title = wm_title
+        wm.title = wm_title
+    for name in ("showinfo", "showerror", "showwarning", "askyesno", "askokcancel"):
+        f = getattr(messagebox, name, None)
+        if f is None:
+            continue
+
+        def wrap(f=f):
+            def g(title=None, message=None, **kw):
+                return f(T(title), T(message), **kw)
+            return g
+        setattr(messagebox, name, wrap())
 
 
 # ----------------------------------------------------------------- конфиг и сеть
@@ -156,6 +324,8 @@ def load_config():
         cfg["coins"] = list(DEFAULTS["coins"])
     if cfg["source"] not in SOURCES:
         cfg["source"] = DEFAULTS["source"]
+    if cfg["lang"] not in ("auto", "ru", "en"):
+        cfg["lang"] = "auto"
     if cfg["theme"] not in PRESETS:
         cfg["theme"] = DEFAULTS["theme"]
     if cfg["tf"] not in TF_LIMIT:
@@ -905,6 +1075,7 @@ def bind_tree(widget, sequence, func):
 class CryptoWidget:
     def __init__(self):
         self.cfg = load_config()
+        set_lang(self.cfg["lang"])
         self.root = tk.Tk()
         self.root.title("Crypto Widget")
         self.root.overrideredirect(True)
@@ -2546,6 +2717,11 @@ class CryptoWidget:
             om.configure(bg=card, fg=fg, activebackground=t["hover"], activeforeground=fg, highlightthickness=1,
                          highlightbackground=t["line"], bd=0)
             om["menu"].configure(bg=card, fg=fg, activebackground=acc, activeforeground=bg)
+            if LANG == "en":       # в кнопке показываем перевод выбранного значения, сама переменная остаётся прежней
+                mirror = tk.StringVar(value=T(var.get()))
+                var.trace_add("write", lambda *a: mirror.set(T(var.get())))
+                om.configure(textvariable=mirror)
+                om._mirror = mirror
             return om
 
         def line(label):
@@ -2597,6 +2773,9 @@ class CryptoWidget:
         self.news_var = tk.StringVar(value=NEWS_LANGS.get(self.cfg["news_lang"], "Все"))
         fr = line("Язык новостей")
         option(fr, self.news_var, list(NEWS_LANGS.values()), self._set_news_lang).pack(side="right")
+        self.lang_var = tk.StringVar(value=LANG_CHOICES[self.cfg["lang"]])
+        fr = line("Язык / Language")
+        option(fr, self.lang_var, list(LANG_CHOICES.values()), self._set_lang_option).pack(side="right")
         self.top_var = tk.BooleanVar(value=bool(self.cfg["topmost"]))
         self.auto_var = tk.BooleanVar(value=autostart_enabled())
         self.fng_var = tk.BooleanVar(value=bool(self.cfg["fng"]))
@@ -2750,6 +2929,21 @@ class CryptoWidget:
             self.refresh_markets()
         if self.tab == "chart":
             self.refresh_chart()
+
+    def _set_lang_option(self, label):
+        key = next((k for k, v in LANG_CHOICES.items() if v == label), "auto")
+        if key == self.cfg["lang"]:
+            return
+        self.cfg["lang"] = key
+        self.save()
+        set_lang(key)
+
+        def rebuild():
+            for a in ("settings_win", "look_win", "coins_win", "update_win", "about_win"):
+                self._close_win(a)
+            self.build_ui()
+            self.open_settings()
+        self.root.after(60, rebuild)
 
     def _set_news_lang(self, label):
         self.cfg["news_lang"] = next((k for k, v in NEWS_LANGS.items() if v == label), "all")

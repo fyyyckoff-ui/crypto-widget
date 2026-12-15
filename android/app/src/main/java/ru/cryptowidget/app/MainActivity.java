@@ -92,6 +92,19 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void saveTheme(String name) {
+            getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("theme", name == null ? "neon" : name).apply();
+            if (OverlayService.running) {
+                startService(new Intent(MainActivity.this, OverlayService.class).setAction(OverlayService.ACTION_APPLY));
+            }
+        }
+
+        @JavascriptInterface
+        public void saveLang(String lang) {
+            getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("lang", "ru".equals(lang) ? "ru" : "en").apply();
+        }
+
+        @JavascriptInterface
         public void saveSource(String src) {
             getSharedPreferences(PriceWidget.PREFS, Context.MODE_PRIVATE).edit().putString("src", src == null ? "binance" : src).apply();
         }

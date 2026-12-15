@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "2.7.1";
+const VERSION = "2.8.0";
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const DEFAULT_COINS = ["BTC", "ETH", "XRP", "SOL"];
 const MAX_COINS = 15;
@@ -7,6 +7,8 @@ const BRIDGE = (typeof window !== "undefined" && window.AndroidBridge && typeof 
 function bridgeCall(name, ...args) { try { return BRIDGE && BRIDGE[name] ? BRIDGE[name](...args) : undefined; } catch (e) { return undefined; } }
 const SITE = (() => { const u = String(bridgeCall("siteUrl") || ""); return u && !u.endsWith("/") ? u + "/" : u; })();
 const COLORS = { up: "#00ff55", down: "#ff1f1f", dim: "#aab6d3", fg: "#ffffff", mid: "#ffd23f" };
+
+const tr = (typeof window !== "undefined" && window.cwTr) || ((s, ...a) => { let r = s; a.forEach((v, i) => { r = r.split("{" + i + "}").join(String(v)); }); return r; });
 
 // ---------- чистая логика (проверяется тестами в node) ----------
 function normKey(input) {
@@ -70,8 +72,20 @@ function cleanLinks(d) {
   }
   return out;
 }
+const THEMES = {
+  neon: { bg: "#0b0e1a", card: "#121830", accent: "#00f0ff", accent2: "#ff2bd6" },
+  cyber: { bg: "#120a1f", card: "#1c1030", accent: "#ff2bd6", accent2: "#ffe600" },
+  matrix: { bg: "#06100a", card: "#0c1c12", accent: "#39ff88", accent2: "#00e5ff" },
+  ice: { bg: "#0a1424", card: "#11213a", accent: "#7dd3ff", accent2: "#b38cff" },
+  gray: { bg: "#2b2d31", card: null, accent: "#7db2ff", accent2: "#9b6bff" },
+};
+function themeVars(name) {          // те же цвета, что и в программе для ПК
+  const p = THEMES[name] || THEMES.neon;
+  const card = p.card || mixColor(p.bg, "#ffffff", 0.07);
+  return { bg: p.bg, card, line: mixColor(card, p.accent, 0.4), dim: mixColor(p.bg, "#ffffff", 0.78), acc: p.accent, acc2: p.accent2 };
+}
 function sanitizeCfg(c) {
-  const out = { coins: DEFAULT_COINS.slice(), interval: 2, view: "cards", fng: true, source: "binance" };
+  const out = { coins: DEFAULT_COINS.slice(), interval: 2, view: "cards", fng: true, source: "binance", theme: "neon" };
   if (c && typeof c === "object") {
     if (Array.isArray(c.coins)) {
       const ks = [...new Set(c.coins.map(normKey).filter(Boolean))].slice(0, MAX_COINS);
@@ -80,6 +94,7 @@ function sanitizeCfg(c) {
     if ([1, 2, 5, 15, 60].includes(Number(c.interval))) out.interval = Number(c.interval);
     if (c.view === "strip") out.view = "strip";
     if (c.fng === false) out.fng = false;
+    if (typeof c.theme === "string" && Object.prototype.hasOwnProperty.call(THEMES, c.theme)) out.theme = c.theme;
     if (typeof c.source === "string" && Object.prototype.hasOwnProperty.call(SOURCES, c.source)) out.source = c.source;
   }
   return out;
@@ -194,7 +209,7 @@ async function fetchFng() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { normKey, parseKey, pairSymbol, fmtPrice, fmtPct, fngColor, fngText, parseVersion, isNewer, cleanLinks, sanitizeCfg, mixColor, fetchTickers, fetchFng, parseBulk, SOURCES };
+  module.exports = { normKey, parseKey, pairSymbol, fmtPrice, fmtPct, fngColor, fngText, parseVersion, isNewer, cleanLinks, sanitizeCfg, mixColor, THEMES, themeVars, fetchTickers, fetchFng, parseBulk, SOURCES };
 }
 
 // ---------- интерфейс ----------
@@ -208,7 +223,7 @@ if (typeof window !== "undefined") {
   let links = cleanLinks(store.get("cw.links", {}));
   let data = {}, prev = {}, fng = store.get("cw.fng", null), busy = false, timer = null, rows = {};
 
-  const save = () => { store.set("cw.cfg", cfg); bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); };
+  const save = () => { store.set("cw.cfg", cfg); bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); bridgeCall("saveTheme", cfg.theme); };
   function openLink(url) { if (BRIDGE) bridgeCall("openUrl", String(url)); else window.open(url, "_blank", "noopener"); }
 
   function build() {
@@ -229,7 +244,7 @@ if (typeof window !== "undefined") {
         ? '<span class="sym"></span><span class="price">…</span><span class="pct"></span>'
         : '<div><div class="sym"></div><div class="quote"></div></div><div><div class="price">…</div><div class="pct"></div></div>';
       el.querySelector(".sym").textContent = p.base + (cfg.view === "strip" && p.quote !== "USDT" ? "/" + p.quote : "");
-      const q = el.querySelector(".quote"); if (q) q.textContent = p.quote === "USDT" ? "USDT" : "в " + p.quote;
+      const q = el.querySelector(".quote"); if (q) q.textContent = p.quote === "USDT" ? "USDT" : tr("в {0}", p.quote);
       list.appendChild(el);
       rows[key] = { el, price: el.querySelector(".price"), pct: el.querySelector(".pct") };
     }
@@ -240,7 +255,7 @@ if (typeof window !== "undefined") {
     for (const key of cfg.coins) {
       const r = rows[key], t = data[pairSymbol(key)];
       if (!r) continue;
-      if (!t) { r.price.textContent = "—"; r.pct.textContent = Object.keys(data).length ? "нет пары" : ""; continue; }
+      if (!t) { r.price.textContent = "—"; r.pct.textContent = Object.keys(data).length ? tr("нет пары") : ""; continue; }
       const col = t.pct >= 0 ? COLORS.up : COLORS.down, quote = parseKey(key).quote;
       r.price.textContent = fmtPrice(t.price, quote);
       r.pct.textContent = fmtPct(t.pct);
@@ -260,7 +275,7 @@ if (typeof window !== "undefined") {
     el.hidden = !cfg.fng || cfg.view === "strip";      // в полосе число стоит первой ячейкой
     const text = fng === null ? "—" : String(fng);
     const col = fng === null ? COLORS.dim : fngColor(fng);
-    el.textContent = fng === null ? "F&G —" : `F&G ${fng} ${fngText(fng)}`;
+    el.textContent = fng === null ? "F&G —" : `F&G ${fng} ${tr(fngText(fng))}`;
     el.style.color = col;
     const s = document.getElementById("strip-fng");
     if (s) { s.textContent = text; s.style.color = col; }
@@ -275,7 +290,7 @@ if (typeof window !== "undefined") {
       paint();
     } catch (e) {
       $("dot").className = "dot bad";
-      $("note").textContent = "Нет связи с биржей — показаны последние данные";
+      $("note").textContent = tr("Нет связи с биржей — показаны последние данные");
     } finally { busy = false; }
   }
   function schedule() {
@@ -297,7 +312,7 @@ if (typeof window !== "undefined") {
       c.className = "chip";
       c.textContent = key;
       const x = document.createElement("button");
-      x.textContent = "✕"; x.setAttribute("aria-label", "Убрать " + key);
+      x.textContent = "✕"; x.setAttribute("aria-label", tr("Убрать {0}", key));
       x.onclick = () => {
         if (cfg.coins.length <= 1) return;
         cfg.coins = cfg.coins.filter((k) => k !== key); save(); renderChips(); build(); refresh();
@@ -308,18 +323,29 @@ if (typeof window !== "undefined") {
   $("add-form").onsubmit = async (e) => {
     e.preventDefault();
     const key = normKey($("add-input").value), msg = $("add-msg");
-    if (!key) { msg.textContent = "Введите тикер, например sol или xrp/btc"; return; }
-    if (cfg.coins.includes(key)) { msg.textContent = "Уже в списке"; return; }
-    if (cfg.coins.length >= MAX_COINS) { msg.textContent = `Не больше ${MAX_COINS} монет`; return; }
-    msg.textContent = "Проверяю…";
+    if (!key) { msg.textContent = tr("Введите тикер, например sol или xrp/btc"); return; }
+    if (cfg.coins.includes(key)) { msg.textContent = tr("Уже в списке"); return; }
+    if (cfg.coins.length >= MAX_COINS) { msg.textContent = tr("Не больше {0} монет", MAX_COINS); return; }
+    msg.textContent = tr("Проверяю…");
     try {
       const r = await fetchTickers([key], cfg.source);
       if (!r[pairSymbol(key)]) throw new Error("нет пары");
-    } catch (err) { msg.textContent = "Такой пары нет на бирже " + SOURCES[cfg.source]; return; }
-    cfg.coins.push(key); save(); $("add-input").value = ""; msg.textContent = "Добавлено: " + key;
+    } catch (err) { msg.textContent = tr("Такой пары нет на бирже {0}", SOURCES[cfg.source]); return; }
+    cfg.coins.push(key); save(); $("add-input").value = ""; msg.textContent = tr("Добавлено: {0}", key);
     renderChips(); build(); refresh();
   };
   $("view").onchange = (e) => { cfg.view = e.target.value; save(); build(); };
+  function applyTheme() {
+    const v = themeVars(cfg.theme), r = document.documentElement.style;
+    r.setProperty("--bg", v.bg); r.setProperty("--card", v.card); r.setProperty("--line", v.line);
+    r.setProperty("--dim", v.dim); r.setProperty("--acc", v.acc); r.setProperty("--acc2", v.acc2);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", v.bg);
+  }
+  applyTheme();
+  $("theme").value = cfg.theme;
+  $("theme").onchange = (e) => { cfg.theme = e.target.value; save(); applyTheme(); };
+  $("lang").value = window.cwStored || "auto";
+  $("lang").onchange = (e) => { if (window.cwSetLang) window.cwSetLang(e.target.value); location.reload(); };
   $("source").value = cfg.source;
   $("source").onchange = (e) => {
     cfg.source = e.target.value; save(); data = {}; schedule(); build(); refresh();
@@ -338,7 +364,7 @@ if (typeof window !== "undefined") {
     const st = ovState(); if (!st) return;
     $("ov-on").checked = !!st.on; $("ov-alpha").value = st.alpha; $("ov-fs-win").value = st.fsWin; $("ov-fs-strip").value = st.fsStrip;
     $("ov-mode").value = st.mode; $("ov-every").value = String(st.every); $("ov-lines").value = String(st.lines || 2);
-    $("ov-msg").textContent = st.can ? "" : "Нужно разрешение «Поверх других приложений».";
+    $("ov-msg").textContent = st.can ? "" : tr("Нужно разрешение «Поверх других приложений».");
   }
   function ovApply() { bridgeCall("overlaySet", Number($("ov-alpha").value), Number($("ov-fs-win").value), Number($("ov-fs-strip").value), Number($("ov-every").value), $("ov-mode").value); }
   if (hasOverlay) {
@@ -349,7 +375,7 @@ if (typeof window !== "undefined") {
       const r = bridgeCall("overlayToggle", e.target.checked);
       if (r === "perm") {
         e.target.checked = false;
-        $("ov-msg").textContent = "Откроется экран настроек: включите «Разрешить отображение поверх других приложений» для Crypto Widget и вернитесь сюда.";
+        $("ov-msg").textContent = tr("Откроется экран настроек: включите «Разрешить отображение поверх других приложений» для Crypto Widget и вернитесь сюда.");
         bridgeCall("overlayPermission");
       }
     };
@@ -373,7 +399,7 @@ if (typeof window !== "undefined") {
     box.hidden = !(links.donate_url || items.length);
     if (links.donate_url) {
       const b = document.createElement("button");
-      b.textContent = "♥ Поддержать автора";
+      b.textContent = tr("♥ Поддержать автора");
       b.onclick = () => openLink(links.donate_url);
       box.appendChild(b);
     }
@@ -381,11 +407,11 @@ if (typeof window !== "undefined") {
       const w = document.createElement("div"); w.className = "don";
       const n = document.createElement("b"); n.textContent = d.name;
       const code = document.createElement("code"); code.textContent = d.address;
-      const cp = document.createElement("button"); cp.textContent = "Копировать";
+      const cp = document.createElement("button"); cp.textContent = tr("Копировать");
       cp.onclick = async () => {
-        try { if (BRIDGE) bridgeCall("copy", d.address); else await navigator.clipboard.writeText(d.address); cp.textContent = "Скопировано ✓"; }
-        catch (e) { cp.textContent = "Выделите и скопируйте вручную"; }
-        setTimeout(() => (cp.textContent = "Копировать"), 1800);
+        try { if (BRIDGE) bridgeCall("copy", d.address); else await navigator.clipboard.writeText(d.address); cp.textContent = tr("Скопировано ✓"); }
+        catch (e) { cp.textContent = tr("Выделите и скопируйте вручную"); }
+        setTimeout(() => (cp.textContent = tr("Копировать")), 1800);
       };
       w.append(n, code, cp); box.appendChild(w);
     }
@@ -396,24 +422,24 @@ if (typeof window !== "undefined") {
       links = { ...links, ...cleanLinks(d) };
       store.set("cw.links", links); renderLinks();
       if (BRIDGE && d.android && isNewer(d.android.version, VERSION) && /^https:\/\//.test(String(d.android.url || ""))) {
-        $("check-msg").textContent = `Вышла версия ${d.android.version}`;
-        $("banner-text").textContent = "Доступна новая версия приложения" + (d.notes ? ": " + String(d.notes).slice(0, 120) : "");
+        $("check-msg").textContent = tr("Вышла версия {0}", d.android.version);
+        $("banner-text").textContent = tr("Доступна новая версия приложения") + (d.notes ? ": " + String(d.notes).slice(0, 120) : "");
         $("banner-btn").onclick = () => openLink(d.android.url);
         $("banner-x").onclick = () => { $("banner").hidden = true; };
         $("banner").hidden = false;
       } else if (!BRIDGE && isNewer(d.version, VERSION)) {
-        $("check-msg").textContent = `Вышла версия ${d.version}`;
+        $("check-msg").textContent = tr("Вышла версия {0}", d.version);
         if (swReg) swReg.update();
       } else if (manual) {
-        $("check-msg").textContent = `У вас последняя версия (${VERSION})`;
+        $("check-msg").textContent = tr("У вас последняя версия ({0})", VERSION);
       }
       return d;
     } catch (e) {
-      if (manual) $("check-msg").textContent = "Не удалось проверить обновления";
+      if (manual) $("check-msg").textContent = tr("Не удалось проверить обновления");
     }
   }
   $("btn-check").onclick = async () => {
-    $("check-msg").textContent = "Проверяю…";
+    $("check-msg").textContent = tr("Проверяю…");
     if (swReg) { try { await swReg.update(); } catch (e) { /* офлайн */ } }
     loadManifest(true);
   };
@@ -421,7 +447,7 @@ if (typeof window !== "undefined") {
   // ----- уведомление об обновлении (сервис-воркер)
   let swReg = null, reloading = false;
   function showBanner(worker, notes) {
-    $("banner-text").textContent = "Доступна новая версия приложения" + (notes ? ": " + notes : "");
+    $("banner-text").textContent = tr("Доступна новая версия приложения") + (notes ? ": " + notes : "");
     $("banner").hidden = false;
     $("banner-btn").onclick = () => worker.postMessage({ type: "SKIP_WAITING" });
     $("banner-x").onclick = () => { $("banner").hidden = true; };
@@ -450,7 +476,7 @@ if (typeof window !== "undefined") {
   // ----- старт
   $("ver").textContent = VERSION;
   $("view").value = cfg.view; $("interval").value = String(cfg.interval); $("fng-on").checked = cfg.fng;
-  if (BRIDGE) { bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); document.querySelectorAll(".pwa-hint").forEach((e) => (e.hidden = true)); }
+  if (BRIDGE) { bridgeCall("saveCoins", cfg.coins.join(",")); bridgeCall("saveSource", cfg.source); bridgeCall("saveTheme", cfg.theme); bridgeCall("saveLang", window.cwLang || "ru"); document.querySelectorAll(".pwa-hint").forEach((e) => (e.hidden = true)); }
   renderChips(); renderLinks(); build(); refresh(); refreshFng(); schedule(); loadManifest(false);
   setInterval(refreshFng, 10 * 60 * 1000);
 }

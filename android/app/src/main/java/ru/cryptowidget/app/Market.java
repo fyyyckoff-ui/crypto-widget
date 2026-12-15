@@ -26,6 +26,30 @@ final class Market {
     private Market() {
     }
 
+    /** Цвета тем как в версии для ПК: {фон, акцент}. */
+    static int[] theme(String name) {
+        if (name == null) {
+            name = "neon";
+        }
+        switch (name) {
+            case "cyber": return new int[]{0x120A1F, 0xFF2BD6};
+            case "matrix": return new int[]{0x06100A, 0x39FF88};
+            case "ice": return new int[]{0x0A1424, 0x7DD3FF};
+            case "gray": return new int[]{0x2B2D31, 0x7DB2FF};
+            default: return new int[]{0x0B0E1A, 0x00F0FF};
+        }
+    }
+
+    /** Текст на языке интерфейса: язык приходит из веб-части (prefs "lang"), иначе язык телефона. */
+    static String tr(android.content.Context ctx, String ru, String en) {
+        String l = ctx.getSharedPreferences("cw", android.content.Context.MODE_PRIVATE).getString("lang", null);
+        if (l == null) {
+            String sys = Locale.getDefault().getLanguage();
+            l = ("ru".equals(sys) || "uk".equals(sys) || "be".equals(sys) || "kk".equals(sys)) ? "ru" : "en";
+        }
+        return "ru".equals(l) ? ru : en;
+    }
+
     static String get(String url, int timeoutMs) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(timeoutMs);

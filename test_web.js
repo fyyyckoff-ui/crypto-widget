@@ -14,10 +14,16 @@ check("isNewer", a.isNewer("2.10.0", "2.9.9") && !a.isNewer("2.6.0", "2.6.0") &&
 check("cleanLinks", JSON.stringify(a.cleanLinks({ contact: "https://t.me/x", donate_url: "javascript:alert(1)", donate: [{ name: "XRP", address: "rA" }, { name: "x" }, null] })) === JSON.stringify({ contact: "https://t.me/x", donate: [{ name: "XRP", address: "rA" }] }));
 check("cleanLinks junk", JSON.stringify(a.cleanLinks(null)) === "{}" && JSON.stringify(a.cleanLinks("x")) === "{}");
 const c = a.sanitizeCfg({ coins: ["btc", "BTC", "bad coin!", "xrp/btc"], interval: 7, view: "strip", fng: false });
-check("sanitizeCfg", JSON.stringify(c) === JSON.stringify({ coins: ["BTC", "XRP/BTC"], interval: 2, view: "strip", fng: false, source: "binance" }));
+check("sanitizeCfg", JSON.stringify(c) === JSON.stringify({ coins: ["BTC", "XRP/BTC"], interval: 2, view: "strip", fng: false, source: "binance", theme: "neon" }));
 check("sanitizeCfg source", a.sanitizeCfg({ source: "kucoin" }).source === "kucoin" && a.sanitizeCfg({ source: "evil" }).source === "binance" && a.sanitizeCfg({ source: "constructor" }).source === "binance");
 check("sanitizeCfg defaults", a.sanitizeCfg(null).coins.length === 4 && a.sanitizeCfg({ coins: [] }).coins.length === 4 && a.sanitizeCfg(5).view === "cards");
 check("sanitizeCfg limit", a.sanitizeCfg({ coins: Array.from({ length: 30 }, (_, i) => "C" + (i + 10)) }).coins.length === 15);
+
+check("sanitizeCfg theme", a.sanitizeCfg({ theme: "matrix" }).theme === "matrix" && a.sanitizeCfg({ theme: "x" }).theme === "neon" && a.sanitizeCfg({ theme: "toString" }).theme === "neon");
+const tv = a.themeVars("matrix"), tg = a.themeVars("gray");
+check("themeVars matrix", tv.bg === "#06100a" && tv.acc === "#39ff88" && tv.acc2 === "#00e5ff" && /^#[0-9a-f]{6}$/.test(tv.line) && /^#[0-9a-f]{6}$/.test(tv.dim));
+check("themeVars gray (card computed)", tg.card === a.mixColor("#2b2d31", "#ffffff", 0.07) && a.themeVars("nope").bg === "#0b0e1a");
+check("all themes valid", Object.keys(a.THEMES).join() === "neon,cyber,matrix,ice,gray");
 
 // сетевая часть на подставном fetch
 global.fetch = async (url) => {
